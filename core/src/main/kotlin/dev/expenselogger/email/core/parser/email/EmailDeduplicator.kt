@@ -31,7 +31,16 @@ object EmailDeduplicator {
         fun ref(t: ParseResult.Transaction) = t.reference?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
         fun sameMoney(a: ParseResult.Transaction, b: ParseResult.Transaction) = a.amount == b.amount && a.outflow == b.outflow
         fun within(a: Long, b: Long, window: Long) = if (a >= b) a - b in 0..window else b - a in 0..window
+        val vpa = Regex("""^[\w.*\-]+@[\w.\-]+$""")
         fun drop(loser: Int, winner: Int) {
+            val bank = txn(winner)
+            val app = txn(loser)
+            if (tier(winner) == EmailSenderTier.BANK_OR_CARD && tier(loser) == EmailSenderTier.UPI_APP &&
+                bank != null && app != null && sameMoney(bank, app) &&
+                (bank.counterparty.isNullOrBlank() || vpa.matches(bank.counterparty.orEmpty()))) {
+                val merchant = app.counterparty?.takeIf { it.isNotBlank() && !vpa.matches(it) }
+                if (merchant != null) rows[winner] = rows[winner].copy(result = bank.copy(counterparty = merchant))
+            }
             rows[loser] = rows[loser].copy(result = ParseResult.Ignored(IgnoreReason.DUPLICATE), duplicateOf = rows[winner].email.id)
         }
         val order = rows.indices.sortedWith(compareBy<Int> {

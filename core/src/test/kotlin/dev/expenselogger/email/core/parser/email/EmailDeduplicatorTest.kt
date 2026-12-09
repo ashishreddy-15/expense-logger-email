@@ -69,6 +69,20 @@ class EmailDeduplicatorTest {
         assertEquals(2, live(EmailDeduplicator.deduplicate(listOf(a, b.copy(email = b.email.copy(timeMillis = a.email.timeMillis + 180_001))))).size)
     }
 
+    @Test fun `bank merchant enrichment uses matched app without overwriting a bank label`() {
+        val bank = row("bank", ref = "SYNTH000001")
+        val app = row("app", false, ref = "SYNTH000001")
+        val labelledApp = app.copy(result = (app.result as ParseResult.Transaction).copy(counterparty = "Synthetic Cafe"))
+        listOf(null, "synthetic@upi", "Bank Merchant").forEach { party ->
+            val labelledBank = bank.copy(result = (bank.result as ParseResult.Transaction).copy(counterparty = party))
+            val result = EmailDeduplicator.deduplicate(listOf(labelledApp, labelledBank))
+            assertEquals("bank", result[0].duplicateOf)
+            assertEquals(if (party == "Bank Merchant") party else "Synthetic Cafe",
+                (result[1].result as ParseResult.Transaction).counterparty)
+            assertEquals(result, EmailDeduplicator.deduplicate(result))
+        }
+    }
+
     @Test fun `ignored messages never suppress transactions and dedupe is idempotent`() {
         val ignored = row("ignored").copy(result = ParseResult.Ignored(IgnoreReason.STATEMENT))
         val result = EmailDeduplicator.deduplicate(listOf(ignored, row("app", false), row("bank")))

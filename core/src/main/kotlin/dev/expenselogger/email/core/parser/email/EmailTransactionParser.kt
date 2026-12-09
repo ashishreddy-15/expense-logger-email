@@ -19,13 +19,20 @@ object EmailTransactionParser {
     fun fusedText(email: NormalizedEmail): String =
         listOf(email.subject, email.cleanBody).filter { it.isNotBlank() }.joinToString("\n")
 
-    /** Known senders only; UPI apps are opt-in gap fillers. Config may further restrict domains. */
-    fun parse(email: NormalizedEmail, config: ParserConfig = ParserConfig(), includeUpiApps: Boolean = false): ParseResult {
+    /** Known senders only; UPI apps are opt-in. Domain/address allowlists further restrict senders. */
+    fun parse(
+        email: NormalizedEmail,
+        config: ParserConfig = ParserConfig(),
+        includeUpiApps: Boolean = false,
+        allowedAddresses: Set<String> = emptySet(),
+    ): ParseResult {
         val sender = EmailSender.classify(email.fromRaw, email.hasListUnsubscribe)
         fun ignored(reason: IgnoreReason) = ParseResult.Ignored(reason)
         if (sender.isBulkOrPromo) return ignored(IgnoreReason.BULK_OR_PROMO)
         if (sender.tier == EmailSenderTier.UNKNOWN ||
-            (config.allowedDomains.isNotEmpty() && config.allowedDomains.none { it.equals(sender.domain, true) }) ||
+            ((config.allowedDomains.isNotEmpty() || allowedAddresses.isNotEmpty()) &&
+                config.allowedDomains.none { it.equals(sender.domain, true) } &&
+                allowedAddresses.none { it.equals(sender.address, true) }) ||
             (sender.tier == EmailSenderTier.UPI_APP && !includeUpiApps)) return ignored(IgnoreReason.NOT_BANK_SENDER)
         if (sender.tier == EmailSenderTier.INVESTMENT) return ignored(IgnoreReason.INVESTMENT_CONFIRMATION)
 

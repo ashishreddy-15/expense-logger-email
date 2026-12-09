@@ -126,6 +126,42 @@ class EmailPipelineTest {
         assertTrue(rows[1].result is ParseResult.Transaction)
     }
 
+    @Test
+    fun flattenedTableUsesCoreAmountExtractionAndOfflineReparseIsStable() {
+        val alert = email(
+            id = "table-bank", from = "alerts@hdfcbank.bank.in", subject = "Transaction alert",
+            body = """Available balance: INR 90000.00
+                |Transaction amount: INR 245.50
+                |Transaction type: Debit
+                |Transaction status: Successful
+                |Account number: XX1234
+                |Merchant name: Synthetic Cafe
+                |UTR: SYNTHUTR000001""".trimMargin(),
+        )
+        val rows = EmailPipeline.process(listOf(alert), defaultInputs)
+        val transaction = rows.single().result as ParseResult.Transaction
+        assertEquals(245.5, transaction.amount, 0.001)
+        assertEquals("Synthetic Cafe", transaction.counterparty)
+        assertEquals("SYNTHUTR000001", transaction.reference)
+        assertEquals(rows, EmailPipeline.process(rows.map { it.email }, defaultInputs))
+    }
+
+    @Test
+    fun statementsWithFutureDebitsAndInvestmentConfirmationsStayIgnored() {
+        val statement = email(
+            "statement", "statements@sbicard.com", "Monthly statement",
+            "Total Amount Due: Rs. 500. Your account will be debited Rs. 500.",
+        )
+        val investment = email(
+            "investment", "alerts@groww.in", "Units allotted", "Rs. 500 paid for mutual fund units",
+        )
+        val rows = EmailPipeline.process(listOf(statement, investment), defaultInputs.copy(
+            config = defaultInputs.config.copy(allowedDomains = defaultInputs.config.allowedDomains + "groww.in"),
+        ))
+        assertEquals(ParseResult.Ignored(IgnoreReason.STATEMENT), rows[0].result)
+        assertEquals(ParseResult.Ignored(IgnoreReason.INVESTMENT_CONFIRMATION), rows[1].result)
+    }
+
     private fun email(
         id: String,
         from: String,

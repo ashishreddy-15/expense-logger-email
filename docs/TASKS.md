@@ -35,7 +35,7 @@ Coordination board for parallel execution.
 | ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
 |---|---|---|---|---|
 | **T03** | `codex` | `DONE` | `core/src/*/kotlin/.../email/sender/**`, `core/src/*/kotlin/.../email/norm/**` | Implement `EmailSender` (HDFC, ICICI, SBI, SBI Card, UPI apps, brokers/MFs, bulk/promo headers) and `EmailNormalizer` (MIME multipart + Jsoup table flattening + footer/promo stripping). **Gate:** `./gradlew :core:test --tests "*Normalizer*" --tests "*EmailSender*"` |
-| **T04** | `codex` | `TODO` | `core/src/*/kotlin/.../parser/email/**`, `core/src/test/resources/fixtures/**` | Email-hardened parsing: Subject+Body fusion, Statement Guard, table key-value extractors for HDFC/ICICI/SBI/UPI fixtures, Tier-1-wins-over-Tier-2 deduplication (RRN/UTR + 5-min window). **Gate:** `./gradlew :core:test` |
+| **T04** | `codex` | `DONE` | `core/src/*/kotlin/.../parser/email/**`, `core/src/test/resources/fixtures/**` | Email-hardened parsing: Subject+Body fusion, Statement Guard, table key-value extractors for HDFC/ICICI/SBI/UPI fixtures, Tier-1-wins-over-Tier-2 deduplication (RRN/UTR + 5-min window). **Gate:** `./gradlew :core:test` |
 | **T05** | `agy` | `DONE` | `app/src/*/java/.../data/**` (except `reminders/` & `CsvExport.kt`) | Android data layer: SQLite `LedgerStore` (`email_account`, `email_cache`, string `message_mark`), Android Keystore AES-GCM credential cipher, `EmailPipeline`, `LedgerRepository`, `WorkManager` periodic sync worker, `MboxEmlImporter`. **Gate:** `./gradlew :app:testDebugUnitTest` |
 
 ### Gate 2 — Merge & Cross-Review
@@ -48,7 +48,7 @@ Coordination board for parallel execution.
 
 | ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
 |---|---|---|---|---|
-| **T06** | `agy` | `TODO` | `app/src/*/java/.../ui/**`, `app/src/main/res/**`, `app/src/main/java/.../MainActivity.kt` | Port Compose UI from `expense-logger` with plain-language wording (`Today`, `Month`, `Review`, `More`, `Accounts`, `Bills`, `NotCounted`, `ExplainSheet`, `InvestedSheet`), Email Onboarding (3 cards: Privacy → Budget → Gmail App Password/Label), "Show the email" preview, Email Accounts & Sync settings, Bank Email Senders page. **Gate:** `./gradlew :app:testDebugUnitTest` + visual check of Roborazzi PNGs. |
+| **T06** | `codex` | `DONE` | `app/src/*/java/.../ui/**`, `app/src/main/res/**`, `app/src/main/java/.../MainActivity.kt` | Port Compose UI from `expense-logger` with plain-language wording (`Today`, `Month`, `Review`, `More`, `Accounts`, `Bills`, `NotCounted`, `ExplainSheet`, `InvestedSheet`), Email Onboarding (3 cards: Privacy → Budget → Gmail App Password/Label), "Show the email" preview, Email Accounts & Sync settings, Bank Email Senders page. **Gate:** `./gradlew :app:testDebugUnitTest` + visual check of Roborazzi PNGs. |
 | **T07** | `codex` | `TODO` | `app/src/*/java/.../data/reminders/**`, `app/src/*/java/.../data/CsvExport.kt`, `app/src/test/java/.../PlainLanguageTest.kt` | Port & adapt Reminders (Evening check-in, Morning brief, Weekly recap, Missed-SIP alert, opt-in post-sync nudge), `CsvExport`, and `PlainLanguageTest` banned-word guard. **Gate:** `./gradlew :app:testDebugUnitTest --tests "*Reminder*" --tests "*PlainLanguage*"` |
 | **T08** | `agy` | `TODO` | `app/src/*/java/.../data/notif/**` | *(Confirmed needed by Gate 1 for SBI small UPI)* Port `MoneyNotificationListener` scoped strictly to UPI apps (GPay, PhonePe, Paytm, BHIM) as Tier-2 fallback deduplicated against bank emails. **Gate:** `./gradlew :app:testDebugUnitTest` |
 
