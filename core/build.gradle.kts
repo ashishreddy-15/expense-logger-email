@@ -17,8 +17,9 @@ tasks.withType<KotlinCompile>().configureEach {
 }
 
 dependencies {
-    // Pure-JVM Jakarta Mail (IMAPS / READ_ONLY / BODY.PEEK / Gmail extensions)
+    // Pure-JVM Jakarta Mail (IMAPS / READ_ONLY / BODY.PEEK) + Gmail IMAP extensions (X-GM-MSGID / X-GM-RAW)
     implementation("org.eclipse.angus:angus-mail:2.0.3")
+    implementation("org.eclipse.angus:gimap:2.0.3")
     // Pure-JVM HTML parsing & table flattening for bank alert emails
     implementation("org.jsoup:jsoup:1.18.3")
 

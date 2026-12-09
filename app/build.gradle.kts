@@ -41,6 +41,8 @@ android {
         resources {
             // Eclipse Angus Mail / Jakarta Activation ship duplicate license/notice files.
             excludes += listOf("META-INF/LICENSE.md", "META-INF/NOTICE.md")
+            // Merge Jakarta Mail provider descriptors from angus-mail (imaps) and gimap (gimaps).
+            merges += listOf("META-INF/javamail.providers", "META-INF/javamail.address.map")
         }
     }
 

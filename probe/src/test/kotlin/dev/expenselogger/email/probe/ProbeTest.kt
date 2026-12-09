@@ -20,4 +20,9 @@ class ProbeTest {
         assertEquals("\"'=1\"", csvCell("=1"))
         assertEquals("\"a\"\"b\"", csvCell("a\"b"))
     }
+    @Test fun errorClassificationReturnsFixedCategoriesWithoutLeakingMessages() {
+        val err = classifyError(IllegalStateException("secret-token-value"))
+        assertFalse(err.contains("secret-token-value"))
+        assertTrue(err.contains("EXPENSE_IMAP_PASSWORD"))
+    }
 }

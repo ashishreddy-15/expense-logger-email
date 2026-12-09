@@ -59,10 +59,12 @@ fun runProbe(
         val domains = options["domains"].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).toSet()
         if (command != "discover") require(domains.isNotEmpty() || (options.containsKey("folder") && !account.folder.equals("INBOX", true)))
         val output = if (command == "export-csv") Path.of(options.getValue("output")) else null
-        val password = environment("EXPENSE_IMAP_PASSWORD") ?: run {
+        val rawPassword = environment("EXPENSE_IMAP_PASSWORD") ?: run {
             val chars = System.console()?.readPassword("IMAP App Password: ") ?: error("No password source")
             try { String(chars) } finally { chars.fill('\u0000') }
         }
+        // Google displays App Passwords in 4-char space-separated groups; normalize for Gmail IMAP.
+        val password = if (account.host.equals("imap.gmail.com", true)) rawPassword.replace(" ", "") else rawPassword
         require(password.isNotBlank())
         if (command == "discover") {
             val envelopes = connector.discoverEnvelopes(account, password, since)
@@ -83,10 +85,34 @@ fun runProbe(
             out.println("Fetched ${result.emails.size} alert emails; mailbox opened read-only.")
         }
         return 0
-    } catch (_: Exception) {
-        // Never expose provider errors, argument values, credentials or message text.
-        err.println("Probe failed. Check options, credentials, connection and file paths. Run help for usage.")
+    } catch (e: Exception) {
+        // Never expose provider error text, argument values, credentials, or message text; print only a fixed category.
+        err.println("Probe failed (${classifyError(e)}). Run help for usage.")
         return 1
+    }
+}
+
+internal fun classifyError(e: Throwable): String {
+    val chain = generateSequence(e) { it.cause }.toList()
+    return when {
+        chain.any { it.javaClass.simpleName == "AuthenticationFailedException" } ->
+            "authentication failed — check username, App Password, and Gmail IMAP access"
+        chain.any { it.javaClass.simpleName == "FolderNotFoundException" } ->
+            "mailbox folder not found"
+        chain.any { it is java.net.SocketTimeoutException } ->
+            "connection timed out"
+        chain.any { it is java.net.UnknownHostException || it is java.net.ConnectException || it is javax.net.ssl.SSLException } ->
+            "network or TLS connection error"
+        chain.any { it.javaClass.name.startsWith("jakarta.mail.") } ->
+            "IMAP protocol error"
+        chain.any { it is java.nio.file.FileAlreadyExistsException } ->
+            "output file already exists"
+        chain.any { it is java.io.IOException } ->
+            "file read/write error"
+        e is IllegalStateException ->
+            "missing EXPENSE_IMAP_PASSWORD"
+        else ->
+            "invalid options or arguments"
     }
 }
 

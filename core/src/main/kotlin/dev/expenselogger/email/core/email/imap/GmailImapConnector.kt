@@ -3,26 +3,32 @@ package dev.expenselogger.email.core.email.imap
 import dev.expenselogger.email.core.contracts.*
 import jakarta.mail.*
 import jakarta.mail.internet.InternetAddress
+import jakarta.mail.search.AndTerm
 import jakarta.mail.search.ComparisonTerm
 import jakarta.mail.search.ReceivedDateTerm
+import org.eclipse.angus.mail.gimap.GmailFolder
+import org.eclipse.angus.mail.gimap.GmailMessage
+import org.eclipse.angus.mail.gimap.GmailRawSearchTerm
 import org.eclipse.angus.mail.imap.IMAPFolder
-import org.eclipse.angus.mail.imap.IMAPStore
 import org.eclipse.angus.mail.imap.IMAPMessage
-import org.eclipse.angus.mail.iap.Argument
+import org.eclipse.angus.mail.imap.IMAPStore
 import java.util.Date
 import java.util.Properties
 
 /** TLS-only, read-only transport. No protocol debugging or credentials are logged. */
 class GmailImapConnector : EmailConnector {
     private fun <T> connected(account: EmailAccountConfig, password: String, block: (Store) -> T): T {
+        val protocol = if (account.useGmailExtensions) "gimaps" else "imaps"
         val props = Properties().apply {
-            setProperty("mail.imaps.ssl.checkserveridentity", "true")
-            setProperty("mail.imaps.peek", "true")
-            setProperty("mail.imaps.connectiontimeout", "15000")
-            setProperty("mail.imaps.timeout", "30000")
-            setProperty("mail.imaps.writetimeout", "15000")
+            for (prefix in listOf("mail.imaps", "mail.gimaps")) {
+                setProperty("$prefix.ssl.checkserveridentity", "true")
+                setProperty("$prefix.peek", "true")
+                setProperty("$prefix.connectiontimeout", "15000")
+                setProperty("$prefix.timeout", "60000")
+                setProperty("$prefix.writetimeout", "15000")
+            }
         }
-        val store = Session.getInstance(props).getStore("imaps")
+        val store = Session.getInstance(props).getStore(protocol)
         try {
             store.connect(account.host, account.port, account.username, password)
             return block(store)
@@ -52,24 +58,25 @@ class GmailImapConnector : EmailConnector {
 
     private fun envelopes(folder: IMAPFolder, account: EmailAccountConfig, messages: Array<Message>): List<EmailEnvelope> {
         if (messages.isEmpty()) return emptyList()
-        folder.fetch(messages, FetchProfile().apply {
+        val gmail = account.useGmailExtensions &&
+            folder is GmailFolder &&
+            (folder.store as IMAPStore).hasCapability("X-GM-EXT-1")
+        // Fetch envelopes, UIDs, bulk headers, and (on Gmail) X-GM-MSGID in batched chunks.
+        val profile = FetchProfile().apply {
             add(FetchProfile.Item.ENVELOPE)
             add(UIDFolder.FetchProfileItem.UID)
             add("List-Unsubscribe")
             add("Precedence")
-        })
-        val gmail = account.useGmailExtensions && (folder.store as IMAPStore).hasCapability("X-GM-EXT-1")
+            if (gmail) add(GmailFolder.FetchProfileItem.MSGID)
+        }
+        messages.toList().chunked(FETCH_BATCH_SIZE).forEach { chunk ->
+            folder.fetch(chunk.toTypedArray(), profile)
+        }
         return messages.map { message ->
             val uid = folder.getUID(message)
-            val gmailId = if (gmail) run {
-                folder.doCommand { protocol ->
-                    val responses = protocol.command("UID FETCH $uid (X-GM-MSGID)", null)
-                    protocol.notifyResponseHandlers(responses)
-                    protocol.handleResult(responses.last())
-                    responses.firstNotNullOfOrNull { response ->
-                        Regex("X-GM-MSGID ([0-9]+)").find(response.toString())?.groupValues?.get(1)?.toLongOrNull()
-                    }
-                } as Long? ?: throw MessagingException("Missing Gmail message identifier")
+            val gmailId = if (gmail && message is GmailMessage) {
+                message.msgId.takeIf { it > 0L }
+                    ?: throw MessagingException("Missing Gmail message identifier")
             } else null
             EmailEnvelope(
                 id = stableId(account.id, folder.uidValidity, uid, gmailId),
@@ -93,22 +100,20 @@ class GmailImapConnector : EmailConnector {
         return folder(account, password) { f ->
             val reset = cursor != null && cursor.uidValidity != f.uidValidity
             val lastUid = if (reset) 0 else cursor?.lastUid ?: 0
-            var messages = candidates(f, sinceMillis).filter { f.getUID(it) > lastUid }.toTypedArray()
-            if (domains.isNotEmpty() && account.useGmailExtensions && (f.store as IMAPStore).hasCapability("X-GM-EXT-1")) {
-                // Search is an optimization only; always enforce exact sender domains locally too.
-                val ids = runCatching {
-                    f.doCommand { protocol ->
-                        val args = Argument().apply { writeString(domains.joinToString(" OR ", "{", "}") { "from:$it" }) }
-                        val responses = protocol.command("UID SEARCH X-GM-RAW", args)
-                        protocol.notifyResponseHandlers(responses)
-                        protocol.handleResult(responses.last())
-                        responses.filter { it.toString().startsWith("* SEARCH") }.flatMap {
-                            it.toString().removePrefix("* SEARCH").trim().split(" ").mapNotNull(String::toLongOrNull)
-                        }.toSet()
-                    } as Set<*>
-                }.getOrNull()
-                if (ids != null) messages = messages.filter { f.getUID(it) in ids }.toTypedArray()
+            val gmail = domains.isNotEmpty() &&
+                account.useGmailExtensions &&
+                f is GmailFolder &&
+                (f.store as IMAPStore).hasCapability("X-GM-EXT-1")
+            val rawMatches = if (gmail) {
+                // X-GM-RAW is an optimization; always enforce exact sender domains locally too.
+                runCatching {
+                    val query = gmailDomainQuery(domains)
+                    f.search(AndTerm(ReceivedDateTerm(ComparisonTerm.GE, Date(sinceMillis)), GmailRawSearchTerm(query)))
+                }.getOrElse { candidates(f, sinceMillis) }
+            } else {
+                candidates(f, sinceMillis)
             }
+            val messages = rawMatches.filter { f.getUID(it) > lastUid }.toTypedArray()
             val headers = envelopes(f, account, messages)
             val emails = messages.zip(headers).filter { (_, e) ->
                 e.timeMillis >= sinceMillis && (domains.isEmpty() || allowedSender(e.fromRaw, domains))
@@ -150,8 +155,14 @@ class GmailImapConnector : EmailConnector {
     }.getOrDefault(Charsets.UTF_8)
 
     companion object {
+        private const val FETCH_BATCH_SIZE = 250
+
         internal fun stableId(account: String, validity: Long, uid: Long, gmail: Long?) =
             if (gmail != null) "gmail:$account:$gmail" else "imap:$account:$validity:$uid"
+
+        internal fun gmailDomainQuery(domains: Set<String>): String =
+            domains.sorted().joinToString(" OR ", "(", ")") { "from:$it" }
+
         internal fun allowedSender(from: String, domains: Set<String>): Boolean = runCatching {
             val addresses = InternetAddress.parse(from, true)
             addresses.size == 1 && addresses.single().address.substringAfterLast('@').lowercase() in domains

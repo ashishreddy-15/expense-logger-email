@@ -16,4 +16,7 @@ class GmailImapConnectorTest {
         assertFalse(GmailImapConnector.allowedSender("\"bank.example\" <a@attacker.test>", allowed))
         assertFalse(GmailImapConnector.allowedSender("a@bank.example,b@attacker.test", allowed))
     }
+    @Test fun gmailQueryUsesStandardOrParentheses() {
+        assertEquals("(from:hdfcbank.net OR from:icicibank.com)", GmailImapConnector.gmailDomainQuery(setOf("icicibank.com", "hdfcbank.net")))
+    }
 }
