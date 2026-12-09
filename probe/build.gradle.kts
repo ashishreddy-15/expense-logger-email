@@ -21,6 +21,11 @@ application {
     mainClass.set("dev.expenselogger.email.probe.MainKt")
 }
 
+tasks.named<JavaExec>("run") {
+    // Resolve relative paths like --output probe-output/coverage.csv from repo root.
+    workingDir = rootProject.projectDir
+}
+
 dependencies {
     implementation(project(":core"))
     testImplementation("junit:junit:4.13.2")

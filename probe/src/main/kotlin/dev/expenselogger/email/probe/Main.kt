@@ -45,6 +45,8 @@ fun runProbe(
             val input = Path.of(options.getValue("input"))
             val output = Path.of(options.getValue("output"))
             require(input.toAbsolutePath().normalize() != output.toAbsolutePath().normalize())
+            if (Files.exists(output)) throw java.nio.file.FileAlreadyExistsException(output.toString())
+            output.toAbsolutePath().parent?.let { Files.createDirectories(it) }
             Files.writeString(output, anonymize(Files.readString(input)), java.nio.file.StandardOpenOption.CREATE_NEW)
             out.println("Wrote anonymized text. Review it before adding a fixture.")
             return 0
@@ -59,6 +61,7 @@ fun runProbe(
         val domains = options["domains"].orEmpty().split(',').map(String::trim).filter(String::isNotEmpty).toSet()
         if (command != "discover") require(domains.isNotEmpty() || (options.containsKey("folder") && !account.folder.equals("INBOX", true)))
         val output = if (command == "export-csv") Path.of(options.getValue("output")) else null
+        if (output != null && Files.exists(output)) throw java.nio.file.FileAlreadyExistsException(output.toString())
         val rawPassword = environment("EXPENSE_IMAP_PASSWORD") ?: run {
             val chars = System.console()?.readPassword("IMAP App Password: ") ?: error("No password source")
             try { String(chars) } finally { chars.fill('\u0000') }
@@ -75,6 +78,7 @@ fun runProbe(
         } else {
             val result = connector.fetchAlerts(account, password, domains, since)
             if (output != null) {
+                output.toAbsolutePath().parent?.let { Files.createDirectories(it) }
                 Files.newBufferedWriter(output, java.nio.file.StandardOpenOption.CREATE_NEW).use { writer ->
                     writer.appendLine("message_id,time_utc,sender_domain,has_pdf")
                     result.emails.forEach { email ->
