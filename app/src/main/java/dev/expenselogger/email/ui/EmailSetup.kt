@@ -14,8 +14,23 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.email.ui.more.Field
+import dev.expenselogger.email.core.email.imap.MailboxFailure
 
 object EmailSetup {
+    fun connectionFailure(reason: MailboxFailure?): String = when (reason) {
+        MailboxFailure.AUTHENTICATION ->
+            "Gmail rejected sign-in. Check the Gmail address and its 16-letter App Password."
+        MailboxFailure.FOLDER_NOT_FOUND ->
+            "Signed in, but that Gmail label wasn't found. Try INBOX or check the label name."
+        MailboxFailure.NETWORK ->
+            "Couldn't reach Gmail. Check the internet connection and try again."
+        MailboxFailure.TLS ->
+            "Couldn't make a secure connection to Gmail. Check the phone's date, time and network."
+        MailboxFailure.PROVIDER_UNAVAILABLE ->
+            "This app build couldn't load Gmail connection support. Install the latest fixed version."
+        else -> "Couldn't open Gmail. Try again or use INBOX as the label."
+    }
+
     fun canChooseDomain(domain: String, group: dev.expenselogger.email.data.DiscoveredSenderGroup?): Boolean =
         group?.isBulkOrPromo != true && (domain in dev.expenselogger.email.data.Prefs.DEFAULT_BANK_DOMAINS ||
             group?.tier == dev.expenselogger.email.core.contracts.EmailSenderTier.BANK_OR_CARD)

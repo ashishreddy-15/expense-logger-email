@@ -504,12 +504,15 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
 
     fun connect(username: String, password: String, folder: String) {
         if (!EmailSetup.valid(username, password, folder)) return
-        perform("Couldn't connect. Check your Gmail address, App Password and label.") {
+        perform("Couldn't save Gmail setup on this phone. Please try again.") {
             val existing = ledger.emailAccounts().firstOrNull { it.config.username.equals(username.trim(), ignoreCase = true) }
             val account = dev.expenselogger.email.core.contracts.EmailAccountConfig(
                 id = existing?.config?.id ?: java.util.UUID.randomUUID().toString(), label = username.trim(), username = username.trim(), folder = folder.trim(),
             )
-            dev.expenselogger.email.core.email.imap.GmailImapConnector().testConnection(account, password.replace(" ", "")).getOrThrow()
+            val connection = dev.expenselogger.email.core.email.imap.GmailImapConnector()
+                .testConnection(account, password.replace(" ", ""))
+            if (connection.isFailure) return@perform EmailSetup.connectionFailure(
+                (connection.exceptionOrNull() as? dev.expenselogger.email.core.email.imap.MailboxConnectionException)?.reason)
             // Save credentials before the account so an encryption failure leaves no half-configured account.
             dev.expenselogger.email.data.CredentialStore(getApplication()).putPassword(account.id, password.replace(" ", ""))
             ledger.saveEmailAccount(account)

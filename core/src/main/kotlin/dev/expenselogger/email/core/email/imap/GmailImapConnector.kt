@@ -23,6 +23,8 @@ class GmailImapConnector : EmailConnector {
             for (prefix in listOf("mail.imaps", "mail.gimaps")) {
                 setProperty("$prefix.ssl.checkserveridentity", "true")
                 setProperty("$prefix.peek", "true")
+                // Use built-in App Password auth; Java SASL APIs are not available on Android.
+                setProperty("$prefix.sasl.enable", "false")
                 setProperty("$prefix.connectiontimeout", "15000")
                 setProperty("$prefix.timeout", "60000")
                 setProperty("$prefix.writetimeout", "15000")
@@ -47,7 +49,7 @@ class GmailImapConnector : EmailConnector {
     override fun testConnection(account: EmailAccountConfig, password: String): Result<Unit> =
         runCatching { folder(account, password) { Unit } }.recoverCatching {
             // Provider exceptions can contain account/server details; expose no raw diagnostics.
-            throw IllegalStateException("Could not connect to the read-only mailbox.")
+            throw MailboxConnectionException.sanitized(it)
         }
 
     override fun listFolders(account: EmailAccountConfig, password: String): List<String> =

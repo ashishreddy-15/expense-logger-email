@@ -23,11 +23,15 @@ Personal-use, 100% on-device expense logger that reads **bank & card alert email
 ./gradlew :probe:test                 # CLI probe tests
 ./gradlew :app:testDebugUnitTest      # Android unit + Roborazzi screenshot tests
 ./gradlew :app:assembleRelease        # Personal release APK
+python3 scripts/check-release-runtime.py  # Required reflective constructors in the optimized APK
 ```
 
 After changes to dependencies or R8 rules, also launch the optimized APK on an
 authorized device. Unit tests use the debug variant and cannot detect release-only
 reflection failures during AndroidX Startup.
+The runtime artifact check also verifies the TLS mail-provider and MIME-handler
+constructors that Jakarta Mail loads through metadata. It requires SDK cmdline-tools
+(`apkanalyzer`) and uses no device, network or credentials.
 
 ```sh
 adb install -r app/build/outputs/apk/release/app-release.apk
@@ -38,6 +42,8 @@ adb shell pidof dev.expenselogger.email
 Confirm the screen opens and the process remains alive. Installing with `-r`
 updates the app while keeping its local data; do not uninstall or clear data for
 this check.
+Use this manual update/launch sequence for a personal phone: Gradle's connected-test
+cleanup can uninstall the target app and reset local setup.
 
 ## Multi-Agent Workflow (`agy` + `codex`)
 
