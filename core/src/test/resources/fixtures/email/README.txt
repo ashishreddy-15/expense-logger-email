@@ -1,0 +1,1 @@
+Synthetic T04 email templates, authored from scratch. These are representative shapes, not captured bank emails. All customer/merchant names, masked digits, dates, amounts and references are invented. No addresses, real account digits or real transaction identifiers are included. HTML is passed through EmailNormalizer in parser tests.
