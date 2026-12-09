@@ -47,8 +47,10 @@ fun GmailForm(busy: Boolean, onConnect: (String, String, String) -> Unit, onImpo
     // Secrets deliberately stay out of saved instance state and ViewModel state.
     var password by remember { mutableStateOf("") }
     var folder by rememberSaveable { mutableStateOf("INBOX") }
+    var help by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("In your Google Account, turn on 2-Step Verification, then create an App Password. Use that 16-letter password here.", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
+        LinkButton("How to create an App Password") { help = true }
         OutlinedTextField(username, { username = it }, label = { Text("Gmail address") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(), enabled = !busy)
         OutlinedTextField(password, { password = it }, label = { Text("App Password") }, singleLine = true,
@@ -62,4 +64,5 @@ fun GmailForm(busy: Boolean, onConnect: (String, String, String) -> Unit, onImpo
         GhostButton("Import .eml or .mbox instead", enabled = !busy, onClick = onImport)
         Text("Your App Password is encrypted on this phone. You can revoke it in your Google Account anytime.", style = MaterialTheme.typography.bodySmall, color = C.ink3)
     }
+    if (help) AppPasswordHelpSheet { help = false }
 }

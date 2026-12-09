@@ -14,6 +14,7 @@ enum class MorePage { HOME, BUDGET, BILLS, CATEGORIES, CATEGORY_EDIT, ACCOUNTS, 
 
 @Composable
 fun MoreHome(s: UiState, pad: PaddingValues, onOpen: (MorePage) -> Unit) {
+    var appPasswordHelp by rememberSaveable { mutableStateOf(false) }
     SettingsPage("More", pad, null) {
         item { RowsCard {
             SettingsRow("Budget", s.budget.monthlyBudget?.let { "${money(it)} a month" } ?: "Not set", { onOpen(MorePage.BUDGET) })
@@ -35,10 +36,12 @@ fun MoreHome(s: UiState, pad: PaddingValues, onOpen: (MorePage) -> Unit) {
         } }
         item { GroupLabel("Help") }
         item { RowsCard {
-            SettingsRow("How it works", null, { onOpen(MorePage.HOW_IT_WORKS) })
+            SettingsRow("Create a Google App Password", "Step-by-step Gmail setup", { appPasswordHelp = true })
+            RowDivider(); SettingsRow("How it works", null, { onOpen(MorePage.HOW_IT_WORKS) })
             RowDivider(); SettingsRow("About & privacy", null, { onOpen(MorePage.ABOUT) })
         } }
     }
+    if (appPasswordHelp) AppPasswordHelpSheet { appPasswordHelp = false }
 }
 
 @Composable
