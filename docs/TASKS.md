@@ -18,7 +18,7 @@ Coordination board for parallel execution.
 | ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
 |---|---|---|---|---|
 | **T01** | `codex` | `TODO` | `core/src/*/kotlin/.../email/imap/**`, `probe/**` | Implement `GmailImapConnector` (`READ_ONLY`, `BODY.PEEK[]`, `X-GM-RAW`, `X-GM-MSGID`, `UIDVALIDITY` reset, standard IMAP fallback) + `:probe` CLI (`discover`, `fetch`, `anonymize`, `export-csv`). **Gate:** `./gradlew :core:test :probe:test` |
-| **T02** | `agy` | `TODO` | `core/src/*/kotlin/.../ledger/**`, `core/src/*/kotlin/.../insights/**`, `core/src/*/kotlin/.../parser/**` | Port `Ledger`, `Insights`, `CategoryInsights`, `Recurring`, `Analysis`, `Marks`, `Highlights`, `TransactionParser` from `~/Projects/expense-logger` into `:core` with `String` message IDs & `PaymentSource.EMAIL`. **Gate:** `./gradlew :core:test` |
+| **T02** | `agy` | `DONE` | `core/src/*/kotlin/.../ledger/**`, `core/src/*/kotlin/.../insights/**`, `core/src/*/kotlin/.../parser/**` | Port `Ledger`, `Insights`, `CategoryInsights`, `Recurring`, `Analysis`, `Marks`, `Highlights`, `TransactionParser` from `~/Projects/expense-logger` into `:core` with `String` message IDs & `PaymentSource.EMAIL`. **Gate:** `./gradlew :core:test` |
 
 ### Gate 1 — Real Gmail Feasibility Probe *(User + `agy`)*
 - Run `:probe discover` on personal Gmail (App Password, 60 days) to verify HDFC / ICICI / SBI / UPI email coverage.
