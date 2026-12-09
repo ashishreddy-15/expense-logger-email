@@ -4,6 +4,8 @@ import dev.expenselogger.email.core.contracts.EmailSenderInfo
 import dev.expenselogger.email.core.contracts.EmailSenderTier
 import dev.expenselogger.email.core.contracts.NormalizedEmail
 import dev.expenselogger.email.core.contracts.RawEmail
+import dev.expenselogger.email.core.email.norm.EmailNormalizer
+import dev.expenselogger.email.core.email.sender.EmailSender
 import dev.expenselogger.email.core.insights.SpendEvent
 import dev.expenselogger.email.core.parser.Analysis
 import dev.expenselogger.email.core.parser.Duplicates
@@ -25,151 +27,28 @@ data class EmailRow(
 )
 
 /**
- * Lightweight on-device sender classifier & HTML-to-text normalizer used by `:app` until Gate 2
- * wires T03's `:core` `EmailSender` and `EmailNormalizer` directly. Follows `docs/ARCHITECTURE.md` §5.
+ * Thin adapter delegating `:app` sender classification and MIME/HTML normalization directly
+ * to `:core`'s [EmailSender] and [EmailNormalizer] (T03).
  */
 object EmailNormalizationBridge {
-    private val addrRegex = Regex("""([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})""")
-    private val scriptOrStyleRegex = Regex("""<(script|style|head)\b[^>]*>.*?</\1>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val blockTagRegex = Regex("""</?(?:tr|p|div|br|li|h[1-6]|table)\b[^>]*>""", RegexOption.IGNORE_CASE)
-    private val cellTagRegex = Regex("""</?(?:td|th)\b[^>]*>""", RegexOption.IGNORE_CASE)
-    private val anyTagRegex = Regex("""<[^>]+>""")
-    private val multiSpaceRegex = Regex("""[ \t]+""")
-    private val multiNewlineRegex = Regex("""\n{3,}""")
+    fun extractAddress(fromRaw: String): String = EmailSender.classify(fromRaw).address
 
-    private val promoSubdomainPrefixes = setOf(
-        "mailers", "offers", "communications", "digest", "promo", "newsletter", "marketing",
-    )
-
-    private val promoExactDomains = setOf(
-        "mycardshdfcbank.co",
-        "amazon.in",
-        "amazonmusic.com",
-    )
-
-    private val investmentDomains = setOf(
-        "groww.in",
-        "reportsmailer.zerodha.net",
-        "mailer.zerodha.com",
-        "zerodha.com",
-        "kfintech.com",
-        "camsonline.com",
-        "comm.icicipruamc.com",
-        "update.hdfcsky.com",
-        "update.hdfcsky.in",
-    )
-
-    fun extractAddress(fromRaw: String): String =
-        addrRegex.find(fromRaw)?.groupValues?.get(1)?.trim()?.lowercase().orEmpty()
-
-    fun extractDomain(address: String): String =
-        address.substringAfter('@', "").trim().lowercase()
-
-    fun extractDisplayName(fromRaw: String): String {
-        val beforeAngle = fromRaw.substringBefore('<').trim().trim('"', '\'')
-        return if (beforeAngle.contains('@')) "" else beforeAngle
-    }
-
-    fun rootDomain(domain: String): String {
-        val parts = domain.lowercase().split('.').filter { it.isNotEmpty() }
-        if (parts.size <= 2) return domain.lowercase()
-        val lastTwo = "${parts[parts.size - 2]}.${parts.last()}"
-        val multiPartTlds = setOf("co.in", "bank.in", "org.in", "ac.in", "net.in", "com.in")
-        return if (lastTwo in multiPartTlds && parts.size >= 3) {
-            "${parts[parts.size - 3]}.$lastTwo"
-        } else {
-            lastTwo
+    fun extractDomain(addressOrFrom: String): String =
+        EmailSender.classify(addressOrFrom).domain.ifEmpty {
+            addressOrFrom.substringAfter('@', "").trim().lowercase()
         }
-    }
 
     fun classifySender(
         fromRaw: String,
         hasListUnsubscribe: Boolean = false,
         precedence: String? = null,
-    ): EmailSenderInfo {
-        val address = extractAddress(fromRaw)
-        val domain = extractDomain(address)
-        val display = extractDisplayName(fromRaw)
-        val root = rootDomain(domain)
-        val firstLabel = domain.substringBefore('.')
-        val bulkPrecedence = precedence?.trim()?.lowercase() in setOf("bulk", "list", "junk")
-        val isPromoDomain = firstLabel in promoSubdomainPrefixes || domain in promoExactDomains
-        val isBulkOrPromo = isPromoDomain || bulkPrecedence || (hasListUnsubscribe && domain !in Prefs.DEFAULT_BANK_DOMAINS)
-
-        val tier = when {
-            isPromoDomain -> EmailSenderTier.UNKNOWN
-            domain in Prefs.DEFAULT_BANK_DOMAINS -> EmailSenderTier.BANK_OR_CARD
-            domain in investmentDomains -> EmailSenderTier.INVESTMENT
-            domain in Prefs.DEFAULT_UPI_DOMAINS || address in Prefs.DEFAULT_UPI_ADDRESSES -> EmailSenderTier.UPI_APP
-            else -> EmailSenderTier.UNKNOWN
-        }
-        return EmailSenderInfo(
-            raw = fromRaw,
-            displayName = display,
-            address = address,
-            domain = domain,
-            rootDomain = root,
-            tier = tier,
-            isBulkOrPromo = isBulkOrPromo,
-        )
-    }
+    ): EmailSenderInfo = EmailSender.classify(fromRaw, hasListUnsubscribe, precedence)
 
     fun normalize(raw: RawEmail): NormalizedEmail {
-        val env = raw.envelope
-        val address = extractAddress(env.fromRaw)
-        val domain = extractDomain(address)
-        val plain = raw.plainBody?.trim().orEmpty()
-        val htmlText = raw.htmlBody?.let(::stripHtml).orEmpty()
-        val chosen = when {
-            plain.length >= 40 -> plain
-            htmlText.isNotEmpty() -> htmlText
-            else -> plain
-        }
-        val cleaned = cleanWhitespace(chosen)
-        val capped = LedgerStore.truncateUtf8(cleaned, LedgerStore.MAX_CACHED_BODY_BYTES)
-        val snippetSource = if (capped.isNotBlank()) capped else env.subject
-        val snippet = snippetSource.replace('\n', ' ').replace(multiSpaceRegex, " ").trim().take(240)
-        return NormalizedEmail(
-            id = env.id,
-            accountId = env.accountId,
-            timeMillis = env.timeMillis,
-            fromRaw = env.fromRaw,
-            fromAddress = address,
-            fromDomain = domain,
-            subject = env.subject.trim(),
-            cleanBody = capped,
-            snippet = snippet,
-            hasListUnsubscribe = env.hasListUnsubscribe,
-            hasPdfAttachment = raw.hasPdfAttachment,
-        )
+        val normalized = EmailNormalizer.normalize(raw)
+        return if (normalized.snippet.isNotBlank()) normalized
+        else normalized.copy(snippet = raw.envelope.subject.trim().take(240))
     }
-
-    internal fun stripHtml(html: String): String {
-        val noScripts = scriptOrStyleRegex.replace(html, " ")
-        val withBreaks = blockTagRegex.replace(noScripts, "\n")
-        val withCells = cellTagRegex.replace(withBreaks, " ")
-        val noTags = anyTagRegex.replace(withCells, "")
-        return decodeHtmlEntities(noTags)
-    }
-
-    private fun decodeHtmlEntities(s: String): String = s
-        .replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#8377;", "₹")
-        .replace("&rsquo;", "'")
-        .replace("&lsquo;", "'")
-
-    private fun cleanWhitespace(s: String): String = s
-        .replace("\r\n", "\n")
-        .replace('\r', '\n')
-        .lines()
-        .map { multiSpaceRegex.replace(it, " ").trim() }
-        .joinToString("\n")
-        .let { multiNewlineRegex.replace(it, "\n\n").trim() }
 }
 
 /**
