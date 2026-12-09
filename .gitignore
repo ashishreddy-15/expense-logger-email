@@ -1,0 +1,15 @@
+.gradle/
+build/
+*/build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+.claude/worktrees/
+# Never commit real emails, credentials, or local probe dumps!
+*.eml
+*.mbox
+probe-output/
+.env
+secrets.properties

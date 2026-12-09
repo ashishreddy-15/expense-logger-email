@@ -1,0 +1,79 @@
+# Task Board (`agy` + `codex`)
+
+Coordination board for parallel execution.
+**Rule:** Only edit files inside your task's **Exclusive Paths**. Update status here and append a note to `docs/HANDOFF.md` when done.
+
+---
+
+## Wave 0 — Bootstrap & Contracts
+
+| ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
+|---|---|---|---|---|
+| **T00** | `agy` | `DONE` | Root Gradle files, `core/.../contracts/`, `probe/.../Main.kt`, `app/` stub, `AGENTS.md`, `docs/*`, `scripts/*` | Scaffold multi-module repo, frozen contracts, multi-agent docs, and Codex worktree helper. Gate: repo initialized & Gradle files ready (`./gradlew :core:test :probe:classes :app:assembleDebug` once JDK + Android SDK installed). |
+
+---
+
+## Wave 1 — Phase 0 Feasibility Probe & Core Port *(Parallel)*
+
+| ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
+|---|---|---|---|---|
+| **T01** | `codex` | `TODO` | `core/src/*/kotlin/.../email/imap/**`, `probe/**` | Implement `GmailImapConnector` (`READ_ONLY`, `BODY.PEEK[]`, `X-GM-RAW`, `X-GM-MSGID`, `UIDVALIDITY` reset, standard IMAP fallback) + `:probe` CLI (`discover`, `fetch`, `anonymize`, `export-csv`). **Gate:** `./gradlew :core:test :probe:test` |
+| **T02** | `agy` | `TODO` | `core/src/*/kotlin/.../ledger/**`, `core/src/*/kotlin/.../insights/**`, `core/src/*/kotlin/.../parser/**` | Port `Ledger`, `Insights`, `CategoryInsights`, `Recurring`, `Analysis`, `Marks`, `Highlights`, `TransactionParser` from `~/Projects/expense-logger` into `:core` with `String` message IDs & `PaymentSource.EMAIL`. **Gate:** `./gradlew :core:test` |
+
+### Gate 1 — Real Gmail Feasibility Probe *(User + `agy`)*
+- Run `:probe discover` on personal Gmail (App Password, 60 days) to verify HDFC / ICICI / SBI / UPI email coverage.
+- Run `:probe anonymize` to populate sanitized fixtures under `core/src/test/resources/fixtures/`.
+- Decide whether **T08** (opt-in UPI `NotificationListenerService` fallback) is needed for small SBI/HDFC UPI spends.
+
+---
+
+## Wave 2 — HTML Normalizer, Bank Parsers & Android Data Layer *(Parallel)*
+
+| ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
+|---|---|---|---|---|
+| **T03** | `codex` | `TODO` | `core/src/*/kotlin/.../email/sender/**`, `core/src/*/kotlin/.../email/norm/**` | Implement `EmailSender` (HDFC, ICICI, SBI, SBI Card, UPI apps, brokers/MFs, bulk/promo headers) and `EmailNormalizer` (MIME multipart + Jsoup table flattening + footer/promo stripping). **Gate:** `./gradlew :core:test --tests "*Normalizer*" --tests "*EmailSender*"` |
+| **T04** | `codex` | `TODO` | `core/src/*/kotlin/.../parser/email/**`, `core/src/test/resources/fixtures/**` | Email-hardened parsing: Subject+Body fusion, Statement Guard, table key-value extractors for HDFC/ICICI/SBI/UPI fixtures, Tier-1-wins-over-Tier-2 deduplication (RRN/UTR + 5-min window). **Gate:** `./gradlew :core:test` |
+| **T05** | `agy` | `TODO` | `app/src/*/java/.../data/**` (except `reminders/` & `CsvExport.kt`) | Android data layer: SQLite `LedgerStore` (`email_account`, `email_cache`, string `message_mark`), Android Keystore AES-GCM credential cipher, `EmailPipeline`, `LedgerRepository`, `WorkManager` periodic sync worker, `MboxEmlImporter`. **Gate:** `./gradlew :app:testDebugUnitTest` |
+
+### Gate 2 — Merge & Cross-Review
+- `agy` merges `T03` + `T04` + `T05` into `main` and runs `./gradlew :core:test :app:testDebugUnitTest`.
+- `codex` runs security/edge-case review on `T05` (Keystore, `allowBackup="false"`, SQLite migrations, `UIDVALIDITY`, offline `reparse()`).
+
+---
+
+## Wave 3 — Android Compose UI, Reminders & Optional UPI Fallback *(Parallel)*
+
+| ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
+|---|---|---|---|---|
+| **T06** | `agy` | `TODO` | `app/src/*/java/.../ui/**`, `app/src/main/res/**`, `app/src/main/java/.../MainActivity.kt` | Port Compose UI from `expense-logger` with plain-language wording (`Today`, `Month`, `Review`, `More`, `Accounts`, `Bills`, `NotCounted`, `ExplainSheet`, `InvestedSheet`), Email Onboarding (3 cards: Privacy → Budget → Gmail App Password/Label), "Show the email" preview, Email Accounts & Sync settings, Bank Email Senders page. **Gate:** `./gradlew :app:testDebugUnitTest` + visual check of Roborazzi PNGs. |
+| **T07** | `codex` | `TODO` | `app/src/*/java/.../data/reminders/**`, `app/src/*/java/.../data/CsvExport.kt`, `app/src/test/java/.../PlainLanguageTest.kt` | Port & adapt Reminders (Evening check-in, Morning brief, Weekly recap, Missed-SIP alert, opt-in post-sync nudge), `CsvExport`, and `PlainLanguageTest` banned-word guard. **Gate:** `./gradlew :app:testDebugUnitTest --tests "*Reminder*" --tests "*PlainLanguage*"` |
+| **T08** | `agy` | `CONDITIONAL` | `app/src/*/java/.../data/notif/**` | *(Only if Gate 1 shows small-UPI email gaps)* Port `MoneyNotificationListener` scoped strictly to UPI apps (GPay, PhonePe, Paytm, BHIM) as Tier-2 fallback deduplicated against bank emails. **Gate:** `./gradlew :app:testDebugUnitTest` |
+
+### Gate 3 — Adversarial Audit & Visual QA
+- `codex` audits full diff for IMAP `READ_ONLY`/`BODY.PEEK[]` compliance, no credential/body logging, and statement/footer edge cases.
+- `agy` visually inspects rendered Roborazzi light/dark screenshots.
+
+---
+
+## Wave 4 — Live Burn-In & Desktop Readiness
+
+| ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
+|---|---|---|---|---|
+| **T09** | `agy` + `codex` + User | `TODO` | Fixtures & parser tuning | Build release APK (`./gradlew :app:assembleRelease`), install over ADB, run 1–2 week Gmail burn-in, reconcile CSV vs HDFC/ICICI/SBI statements, iterate fixtures with `codex`. Verify `:core` stays 100% pure JVM for the upcoming Desktop edition. |
+
+---
+
+## Ready-to-Use Codex Prompts
+
+**Setup Codex worktree for a task (example `T01`):**
+```sh
+./scripts/setup-codex-worktree.sh codex/t01-imap-probe
+cd ../expense-logger-email-codex
+codex "Read AGENTS.md, docs/ARCHITECTURE.md, and docs/TASKS.md. Implement task T01 strictly within its declared exclusive paths. Run ./gradlew :core:test :probe:test until green, append a summary to docs/HANDOFF.md, and commit on branch codex/t01-imap-probe."
+```
+
+**Cross-review an AGY branch with Codex (example `T05`):**
+```sh
+cd ../expense-logger-email-codex
+codex "Read AGENTS.md and review git diff main..agy/t05-android-data. Focus on security/privacy (Keystore, BODY.PEEK, allowBackup, no logging), SQLite migrations, UIDVALIDITY recovery, and threading bugs. Report findings with file and line references."
+```

@@ -1,0 +1,57 @@
+# Architecture & Frozen Contracts
+
+## 1. Module Graph
+- **`:core`** (`dev.expenselogger.email.core.*`): Pure Kotlin JVM library (zero Android dependencies).
+  - `contracts/` — Frozen cross-module interfaces & DTOs (`EmailContracts.kt`).
+  - `email/imap/` — Read-only IMAP connector (`GmailImapConnector` with `X-GM-RAW` / `X-GM-MSGID` + standard IMAP fallback).
+  - `email/sender/` — Domain/address classifier (`EmailSender`) for HDFC, ICICI, SBI, SBI Card, UPI apps, brokers/MFs, and bulk/promo header filtering.
+  - `email/norm/` — MIME multipart decoder + Jsoup HTML table flattener + security-footer & promo-banner stripper (`EmailNormalizer`).
+  - `parser/` — Transaction parser, Statement Guard, Tier-1-over-Tier-2 deduplication, self-transfer pairing, balance-gap analysis, highlights, and fingerprints.
+  - `ledger/` — Categories, payments (`PaymentSource.EMAIL`, `PaymentSource.CASH`, optional `PaymentSource.NOTIFICATION`), investments, cash entries.
+  - `insights/` — Daily limit, flexible vs. fixed bills budget math, streaks, recurring bill/SIP suggestions.
+- **`:probe`** (`dev.expenselogger.email.probe.*`): JVM CLI tool for Phase 0 inbox discovery, anonymized fixture extraction, and CSV reconciliation.
+- **`:app`** (`dev.expenselogger.email.*`): Android Jetpack Compose app (SQLite `LedgerStore` + `email_cache`, Android Keystore credential cipher, `WorkManager` sync, reminders, Compose screens, optional UPI `NotificationListenerService`).
+- **`:desktop`** *(planned next)*: Compose Desktop UI + Linux `libsecret` keyring adapter consuming `:core` directly.
+
+## 2. Frozen Core Contracts (`EmailContracts.kt`)
+All cross-module data structures live in `core/src/main/kotlin/dev/expenselogger/email/core/contracts/EmailContracts.kt`:
+- `EmailAccountConfig` — IMAP host/port/username/folder/Gmail extension toggle (never stores password).
+- `SyncCursor` — `(uidValidity, lastUid, lastSyncMillis)` persisted locally per account.
+- `EmailEnvelope` — Header-only discovery record (`id`, `accountId`, `uid`, `gmailMsgId`, `messageIdHeader`, `timeMillis`, `fromRaw`, `subject`, `hasListUnsubscribe`, `precedence`).
+- `RawEmail` — `(envelope, plainBody, htmlBody, hasPdfAttachment)`.
+- `EmailSenderTier` — `BANK_OR_CARD`, `INVESTMENT`, `UPI_APP`, `UNKNOWN`.
+- `EmailSenderInfo` — Parsed `From` header + tier + bulk/promo flag.
+- `NormalizedEmail` — Sanitized, HTML-flattened alert cached in SQLite `email_cache` and passed to the parser.
+- `FetchResult` — `(emails, nextCursor, uidValidityReset)`.
+- `EmailConnector` — `testConnection`, `listFolders`, `discoverEnvelopes`, `fetchAlerts`.
+
+## 3. Stable Message ID Scheme
+Unlike `expense-logger` (which used Android's `Long` SMS row ID), emails use cross-platform `String` IDs:
+- Gmail IMAP (with `X-GM-MSGID`): `"gmail:<accountId>:<x-gm-msgid>"`
+- Generic IMAP fallback: `"imap:<accountId>:<uidValidity>:<uid>"`
+- Local cash expense: `"cash:<rowId>"`
+- Optional UPI notification fallback: `"notif:<rowId>"`
+
+## 4. Two-Stage Privacy-Preserving Sync
+1. **Stage 1 (`discoverEnvelopes`):** Opens folder `READ_ONLY`. Fetches `ENVELOPE` + `BODY.PEEK[HEADER.FIELDS (LIST-UNSUBSCRIBE PRECEDENCE)]` within `sinceMillis`. Never downloads email bodies. Groups senders by domain and highlights likely financial senders for the user's allowlist.
+2. **Stage 2 (`fetchAlerts`):**
+   - On Gmail (`useGmailExtensions = true`), issues server-side `SEARCH X-GM-RAW` combining date window + allowlisted domains (e.g. `newer_than:90d (from:hdfcbank.net OR from:icicibank.com OR from:sbi.co.in OR from:sbicard.com)`).
+   - Tracks `UIDVALIDITY` and `lastUid` for incremental fetches; if `UIDVALIDITY` changes, resets cursor cleanly and relies on `email_cache` primary key (`id`) to avoid duplicates.
+   - Fetches MIME bodies using `BODY.PEEK[]` (never sets `\Seen`).
+
+## 5. Bank-First Precedence & Cross-Source Deduplication
+1. **Tier 1 (`BANK_OR_CARD`):** HDFC (`hdfcbank.net`, `hdfcbank.com`), ICICI (`icicibank.com`), SBI (`sbi.co.in`, `sbicard.com`).
+2. **Tier 2 (`UPI_APP`, opt-in):** Google Pay (`google.com`), PhonePe (`phonepe.com`), Paytm (`paytm.com`), CRED (`cred.club`), Amazon Pay (`amazonpay.in`).
+3. **Deduplication rules (in order):**
+   - Identical `id` or RFC `Message-ID`.
+   - Identical `(reference/UTR, amount, outflow)` — Tier 1 always wins over Tier 2.
+   - Cross-tier match within **5 minutes** with identical `(amount, outflow)` — Tier 1 wins (optionally enriching a missing/raw-VPA payee with Tier 2's merchant label).
+   - Identical normalized text within 3 minutes (re-delivered/forwarded alert).
+4. **Statement Guard:** Monthly credit card & bank statements (`Total Amount Due`, `Minimum Amount Due`, `Statement for the period`, `e-statement`) without a completed transaction debit verb are explicitly ignored as `IgnoreReason.STATEMENT`.
+
+## 6. Local Storage (`:app` SQLite + Keystore)
+- `email_account(id TEXT PK, label, host, port, username, folder, use_gmail_ext, uid_validity, last_uid, last_sync)`
+- `email_cache(msg_id TEXT PK, account_id, time, from_raw, from_address, from_domain, subject, clean_body, snippet, has_list_unsubscribe, has_pdf)`
+- `message_mark(msg_id TEXT PK, reason, time)` (replaces `sms_mark`)
+- Existing tables ported from `expense-logger`: `category`, `assignment`, `payee_rule`, `cash`, `reviewed_day`, `commitment`, `ignore_pattern`.
+- Credentials stored separately in SharedPreferences encrypted via Android Keystore (`AES/GCM/NoPadding`, 256-bit key in `AndroidKeyStore`, `allowBackup="false"`).
