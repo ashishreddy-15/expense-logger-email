@@ -39,15 +39,26 @@ Unlike `expense-logger` (which used Android's `Long` SMS row ID), emails use cro
    - Tracks `UIDVALIDITY` and `lastUid` for incremental fetches; if `UIDVALIDITY` changes, resets cursor cleanly and relies on `email_cache` primary key (`id`) to avoid duplicates.
    - Fetches MIME bodies using `BODY.PEEK[]` (never sets `\Seen`).
 
-## 5. Bank-First Precedence & Cross-Source Deduplication
-1. **Tier 1 (`BANK_OR_CARD`):** HDFC (`hdfcbank.net`, `hdfcbank.com`), ICICI (`icicibank.com`), SBI (`sbi.co.in`, `sbicard.com`).
-2. **Tier 2 (`UPI_APP`, opt-in):** Google Pay (`google.com`), PhonePe (`phonepe.com`), Paytm (`paytm.com`), CRED (`cred.club`), Amazon Pay (`amazonpay.in`).
-3. **Deduplication rules (in order):**
+## 5. Bank-First Precedence & Cross-Source Deduplication (Gate 1 Verified)
+1. **Tier 1 (`BANK_OR_CARD` — Authoritative):**
+   - **HDFC Bank:** `hdfcbank.bank.in`, `hdfc.bank.in`, legacy `hdfcbank.net`, `hdfcbank.com`
+   - **ICICI Bank:** `icici.bank.in`, `customer.icici.bank.in`, `custcomm.icici.bank.in`, legacy `icicibank.com`
+   - **SBI / SBI Card:** `sbicard.com`, `alerts.sbi.bank.in`, `alerts.sbi.co.in`, legacy `sbi.co.in`
+2. **Tier 2 (`UPI_APP` — Opt-in Gap-Filler):**
+   - `amazonpay.in`, `info.paytm.com`, `paytm.com`, `cred.club`, `phonepe.com`
+   - **Google Pay (address-scoped, NOT blanket `google.com`):** `googlepay-noreply@google.com`, `payments-noreply@google.com` (never match `accounts.google.com` or generic `google.com`)
+3. **Investment / Broker / MF Registrar (`INVESTMENT`):**
+   - `groww.in`, `reportsmailer.zerodha.net`, `mailer.zerodha.com`, `zerodha.com`, `kfintech.com`, `camsonline.com`, `comm.icicipruamc.com`, `update.hdfcsky.com`, `update.hdfcsky.in`
+   - *Rule:* Bank debit alerts count SIP/investment outflows; registrar "units allotted" and contract-note summaries must be ignored as `INVESTMENT_CONFIRMATION` to prevent double counting.
+4. **Marketing / Promo Subdomain Denylist (`BULK_OR_PROMO` — Always Auto-Drop):**
+   - Subdomain prefixes: `mailers.*`, `offers.*`, `communications.*`, `digest.*`, `promo.*`, `newsletter.*`, `marketing.*`
+   - Observed real traps from Gate 1: `mailers.hdfcbank.bank.in`, `mailers.hdfcbank.net`, `offers.sbicard.com`, `communications.sbi.bank.in`, `communications.sbi.co.in`, `digest.groww.in`, `mycardshdfcbank.co`, plus merchant-receipt domains like `amazon.in` / `amazonmusic.com` (ignored by default so they never double-count bank debits).
+5. **Deduplication rules (in order):**
    - Identical `id` or RFC `Message-ID`.
    - Identical `(reference/UTR, amount, outflow)` — Tier 1 always wins over Tier 2.
    - Cross-tier match within **5 minutes** with identical `(amount, outflow)` — Tier 1 wins (optionally enriching a missing/raw-VPA payee with Tier 2's merchant label).
    - Identical normalized text within 3 minutes (re-delivered/forwarded alert).
-4. **Statement Guard:** Monthly credit card & bank statements (`Total Amount Due`, `Minimum Amount Due`, `Statement for the period`, `e-statement`) without a completed transaction debit verb are explicitly ignored as `IgnoreReason.STATEMENT`.
+6. **Statement Guard:** Monthly credit card & bank statements (`Total Amount Due`, `Minimum Amount Due`, `Statement for the period`, `e-statement`) without a completed transaction debit verb are explicitly ignored as `IgnoreReason.STATEMENT`.
 
 ## 6. Local Storage (`:app` SQLite + Keystore)
 - `email_account(id TEXT PK, label, host, port, username, folder, use_gmail_ext, uid_validity, last_uid, last_sync)`

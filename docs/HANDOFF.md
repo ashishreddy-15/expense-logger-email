@@ -38,3 +38,10 @@ After finishing a task, append a brief entry below.
   - Zero `android.*` / `androidx.*` imports verified across `:core`.
 - **Verification:** `./gradlew :core:test --rerun-tasks` — GREEN (all 6 test classes passing, zero compiler warnings).
 - **Merge note (`agy`):** Merged `agy/t02-core-port` and `codex/t01-imap-probe` into `main` with zero code conflicts. Follow-up perf note for `GmailImapConnector`: if `discover` on large 60-day inboxes is slow due to per-message `UID FETCH <uid> (X-GM-MSGID)` round trips, batch `X-GM-MSGID` fetching across UID ranges.
+
+### [2026-12-09] Gate 1 — Live Gmail Discovery & Domain Lock (`agy` + User)
+- **Branch:** `main`
+- **Fixes landed before Gate 1:** `fbfb991` (switched `GmailImapConnector` to Angus `gimap:2.0.3` for batched `X-GM-MSGID` + `GmailRawSearchTerm` + merged `META-INF/javamail.providers` in `:app`; safe probe error categories), `276dab6` (`:probe:run` repo-root workingDir + auto-create parent dirs + fail-fast on existing output).
+- **Verified real 60-day Gmail coverage:** Strong HDFC (`hdfcbank.bank.in`: 126), ICICI (`customer.icici.bank.in`: 27, `custcomm.icici.bank.in`: 23, `icici.bank.in`: 12), SBI Card (`sbicard.com`: 39), Amazon Pay (`amazonpay.in`: 54), Paytm (`info.paytm.com`: 27), CRED (`cred.club`: 20). Low SBI Savings email volume (`alerts.sbi.bank.in`: 7, `alerts.sbi.co.in`: 1) -> **T08** (opt-in UPI `NotificationListenerService`) promoted from `CONDITIONAL` to `TODO`.
+- **Critical marketing-subdomain traps recorded in `docs/ARCHITECTURE.md` §5:** `mailers.hdfcbank.bank.in` (90), `offers.sbicard.com` (21), `digest.groww.in` (21), `communications.sbi.*` (5), plus address-scoping `google.com` to Google Pay addresses only.
+- **Ready for Wave 2:** `codex` on `T03` (`codex/t03-email-normalizer`) + `agy` on `T05` (`agy/t05-android-data`) in parallel.

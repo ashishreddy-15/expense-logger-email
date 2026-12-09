@@ -20,10 +20,13 @@ Coordination board for parallel execution.
 | **T01** | `codex` | `DONE` | `core/src/*/kotlin/.../email/imap/**`, `probe/**` | Implement `GmailImapConnector` (`READ_ONLY`, `BODY.PEEK[]`, `X-GM-RAW`, `X-GM-MSGID`, `UIDVALIDITY` reset, standard IMAP fallback) + `:probe` CLI (`discover`, `fetch`, `anonymize`, `export-csv`). **Gate:** `./gradlew :core:test :probe:test` |
 | **T02** | `agy` | `DONE` | `core/src/*/kotlin/.../ledger/**`, `core/src/*/kotlin/.../insights/**`, `core/src/*/kotlin/.../parser/**` | Port `Ledger`, `Insights`, `CategoryInsights`, `Recurring`, `Analysis`, `Marks`, `Highlights`, `TransactionParser` from `~/Projects/expense-logger` into `:core` with `String` message IDs & `PaymentSource.EMAIL`. **Gate:** `./gradlew :core:test` |
 
-### Gate 1 — Real Gmail Feasibility Probe *(User + `agy`)*
-- Run `:probe discover` on personal Gmail (App Password, 60 days) to verify HDFC / ICICI / SBI / UPI email coverage.
-- Run `:probe anonymize` to populate sanitized fixtures under `core/src/test/resources/fixtures/`.
-- Decide whether **T08** (opt-in UPI `NotificationListenerService` fallback) is needed for small SBI/HDFC UPI spends.
+### Gate 1 — Real Gmail Feasibility Probe *(User + `agy`)* — `DONE`
+- Ran `:probe discover` on personal Gmail (60 days). Confirmed RBI `.bank.in` domains are active:
+  - Tier 1: `hdfcbank.bank.in` (126), `hdfc.bank.in` (4), `customer.icici.bank.in` (27), `custcomm.icici.bank.in` (23), `icici.bank.in` (12), `sbicard.com` (39), `alerts.sbi.bank.in` (7), `alerts.sbi.co.in` (1).
+  - Tier 2: `amazonpay.in` (54), `info.paytm.com` (27), `cred.club` (20), `phonepe.com` (4), address-scoped `googlepay-noreply@google.com`.
+  - Investments: `groww.in` (28), `reportsmailer.zerodha.net` (24), `kfintech.com` (10), `camsonline.com` (2), `update.hdfcsky.com` (34), `comm.icicipruamc.com` (1).
+  - Marketing traps to auto-drop: `mailers.hdfcbank.bank.in` (90), `offers.sbicard.com` (21), `digest.groww.in` (21), `communications.sbi.*` (5), `amazon.in` (178).
+- **Decision on T08:** Because SBI Savings only sent 8 emails in 60 days (`alerts.sbi.bank.in` + `alerts.sbi.co.in`), keep **T08** (opt-in UPI `NotificationListenerService` fallback) enabled in Wave 3.
 
 ---
 
@@ -47,7 +50,7 @@ Coordination board for parallel execution.
 |---|---|---|---|---|
 | **T06** | `agy` | `TODO` | `app/src/*/java/.../ui/**`, `app/src/main/res/**`, `app/src/main/java/.../MainActivity.kt` | Port Compose UI from `expense-logger` with plain-language wording (`Today`, `Month`, `Review`, `More`, `Accounts`, `Bills`, `NotCounted`, `ExplainSheet`, `InvestedSheet`), Email Onboarding (3 cards: Privacy → Budget → Gmail App Password/Label), "Show the email" preview, Email Accounts & Sync settings, Bank Email Senders page. **Gate:** `./gradlew :app:testDebugUnitTest` + visual check of Roborazzi PNGs. |
 | **T07** | `codex` | `TODO` | `app/src/*/java/.../data/reminders/**`, `app/src/*/java/.../data/CsvExport.kt`, `app/src/test/java/.../PlainLanguageTest.kt` | Port & adapt Reminders (Evening check-in, Morning brief, Weekly recap, Missed-SIP alert, opt-in post-sync nudge), `CsvExport`, and `PlainLanguageTest` banned-word guard. **Gate:** `./gradlew :app:testDebugUnitTest --tests "*Reminder*" --tests "*PlainLanguage*"` |
-| **T08** | `agy` | `CONDITIONAL` | `app/src/*/java/.../data/notif/**` | *(Only if Gate 1 shows small-UPI email gaps)* Port `MoneyNotificationListener` scoped strictly to UPI apps (GPay, PhonePe, Paytm, BHIM) as Tier-2 fallback deduplicated against bank emails. **Gate:** `./gradlew :app:testDebugUnitTest` |
+| **T08** | `agy` | `TODO` | `app/src/*/java/.../data/notif/**` | *(Confirmed needed by Gate 1 for SBI small UPI)* Port `MoneyNotificationListener` scoped strictly to UPI apps (GPay, PhonePe, Paytm, BHIM) as Tier-2 fallback deduplicated against bank emails. **Gate:** `./gradlew :app:testDebugUnitTest` |
 
 ### Gate 3 — Adversarial Audit & Visual QA
 - `codex` audits full diff for IMAP `READ_ONLY`/`BODY.PEEK[]` compliance, no credential/body logging, and statement/footer edge cases.
