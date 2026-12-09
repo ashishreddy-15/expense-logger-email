@@ -63,7 +63,10 @@ class MainScreensScreenshotTest {
         androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(C.surface)) { InvestedContent("December", list, s.budget.monthlyIncome) {} }
     }
     @Test fun monthByAccount() = shot("main-month-account-light") {
-        Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state().copy(accountNames = mapOf("1234" to "HDFC Salary", "9012" to "ICICI card")), pad, MonthActions(), byAccount = true) }
+        val s = SampleData.state()
+        val names = mapOf("1234" to "HDFC Salary", "9012" to "ICICI card")
+        val accounts = s.accountReport.copy(accounts = s.accountReport.accounts.map { it.copy(name = names[it.digits]) })
+        Tabbed(Tab.INSIGHTS) { MonthContent(s.copy(accountNames = names, accountReport = accounts), pad, MonthActions(), byAccount = true) }
     }
     @Test fun monthNoBudget() = shot("main-month-nobudget-light") { Tabbed(Tab.INSIGHTS) { MonthContent(SampleData.state(budget = null), pad, MonthActions()) } }
 

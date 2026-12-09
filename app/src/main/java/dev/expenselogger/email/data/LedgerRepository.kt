@@ -44,6 +44,8 @@ data class Snapshot(
     val accounts: List<StoredEmailAccount> = emptyList(),
     /** Most recent sync timestamp across accounts (0 if never synced). */
     val lastSyncMillis: Long = 0L,
+    /** Prepared with the ledger, never by a screen tap. */
+    val accountReport: AccountsReport = AccountsReport(emptyList(), null, emptyList()),
 )
 
 /** Grouped Stage-1 sender discovery result for onboarding allowlist selection. */
@@ -159,6 +161,9 @@ object LedgerRepository {
             payeeRules = payeeRules,
             accounts = accounts,
             lastSyncMillis = lastSync,
+            accountReport = Accounts.report(rows, payments, prefs.myAccounts, prefs.accountNames, prefs.dismissedAccounts,
+                aliases = prefs.accountAliases, dismissedLinks = prefs.dismissedLinks,
+                inPeriod = { it in report.period }, zone = zone),
         )
     }
 

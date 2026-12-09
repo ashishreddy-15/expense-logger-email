@@ -122,6 +122,8 @@ object SampleData {
             report = report, payments = payments, categories = cats,
             categoryReport = catReport, streaks = streaks, rows = rows, commitments = listOf(rent),
             onboarded = true, dismissedTips = TipId.ALL,
+            accountReport = dev.expenselogger.email.data.Accounts.report(rows, payments, emptySet(), emptyMap(), emptySet(),
+                inPeriod = { it in report.period }, zone = zone),
         )
     }
 }

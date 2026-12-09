@@ -7,6 +7,7 @@ import dev.expenselogger.email.core.contracts.EmailSenderTier
 import dev.expenselogger.email.core.contracts.FetchResult
 import dev.expenselogger.email.core.contracts.RawEmail
 import dev.expenselogger.email.core.contracts.SyncCursor
+import dev.expenselogger.email.core.contracts.NormalizedEmail
 import dev.expenselogger.email.core.parser.MarkReason
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -41,6 +42,36 @@ class LedgerRepositoryTest {
     @After
     fun tearDown() {
         store.close()
+    }
+
+    @Test
+    fun accountReportIsPreparedWithPeriodAliasesAndCurrentNames() {
+        val ctx = RuntimeEnvironment.getApplication()
+        val now = java.time.Instant.parse("2026-12-14T12:00:00Z").toEpochMilli()
+        fun email(id: String, body: String, time: Long = now) = NormalizedEmail(
+            id, "synthetic", time, "alerts@hdfcbank.bank.in", "alerts@hdfcbank.bank.in",
+            "hdfcbank.bank.in", "Transaction alert", body, "Transaction alert",
+        )
+        val emails = listOf(
+            email("a", "Rs.500.00 debited from A/c XX1234"),
+            email("b", "Rs.300.00 debited from card XX5678"),
+            email("c", "Rs.50.00 debited via UPI"),
+            email("old", "Rs.700.00 debited from A/c XX1234", now - 45L * 86_400_000),
+        )
+        prefs.myAccounts = setOf("1234", "5678")
+        prefs.accountAliases = mapOf("5678" to "1234")
+        prefs.accountNames = mapOf("1234" to "Household")
+        store.addCash(now, 20.0, "Test cash", null)
+        fun load() = LedgerRepository.build(ctx, emails, nowMillis = now, store = store, prefs = prefs,
+            zone = java.time.ZoneId.of("UTC")).accountReport
+        val first = load()
+        assertEquals("Household", first.accounts.single().name)
+        assertEquals(800.0, first.accounts.single().spent, 0.01)
+        assertEquals(setOf("a", "b"), first.accounts.single().paymentIds.toSet())
+        prefs.accountNames = mapOf("1234" to "Daily account")
+        assertEquals("Daily account", load().accounts.single().name)
+        prefs.accountAliases = emptyMap()
+        assertEquals(2, load().accounts.size)
     }
 
     @Test

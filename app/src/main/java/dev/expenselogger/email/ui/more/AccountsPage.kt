@@ -37,14 +37,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.expenselogger.email.data.AccountSummary
-import dev.expenselogger.email.data.Accounts
 import dev.expenselogger.email.data.AccountsReport
 import dev.expenselogger.email.data.LinkSuggestion
 import dev.expenselogger.email.data.NewAccount
@@ -58,18 +56,6 @@ import dev.expenselogger.email.ui.maskAcct
 
 /** Accounts you listed, as a set of digits ("1234, 5678" in [UiState.myAccounts]). */
 fun myAccountSet(s: UiState): Set<String> = s.myAccounts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-
-/** Spending per account this budget month, accounts found in email, link suggestions. Recomputed only when inputs change. */
-@Composable
-fun rememberAccounts(s: UiState): AccountsReport =
-    remember(s.rows, s.payments, s.myAccounts, s.accountNames, s.dismissedAccounts, s.accountAliases, s.dismissedLinks, s.report?.period) {
-        val period = s.report?.period
-        Accounts.report(
-            s.rows, s.payments, myAccountSet(s), s.accountNames, s.dismissedAccounts,
-            inPeriod = period?.let { p -> { d -> d in p } },
-            aliases = s.accountAliases, dismissedLinks = s.dismissedLinks,
-        )
-    }
 
 /** Your name for an account (or for the account a linked card belongs to), else "··1234". */
 fun accountLabel(s: UiState, digits: String): String {
@@ -92,7 +78,7 @@ fun accountsSummary(r: AccountsReport): String {
  */
 @Composable
 fun AccountsPage(s: UiState, vm: EmailViewModel, pad: PaddingValues, onBack: () -> Unit, onAllowPhone: () -> Unit) {
-    val r = rememberAccounts(s)
+    val r = s.accountReport
     val listed = myAccountSet(s)
     var open by rememberSaveable { mutableStateOf<String?>(null) }    // account digits
     var adding by rememberSaveable { mutableStateOf<String?>(null) }  // digits being added ("" = typed by you)

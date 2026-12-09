@@ -5,7 +5,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import dev.expenselogger.email.core.ledger.PaymentSource
 import dev.expenselogger.email.ui.more.shortName
-import dev.expenselogger.email.ui.more.rememberAccounts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -121,6 +122,9 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
     var open by remember { mutableStateOf<String?>(null) }
     var invested by remember { mutableStateOf(false) }
     var explanation by remember { mutableStateOf<Explanation?>(null) }
+    val inPeriod = remember(s.payments, r?.period) {
+        r?.let { report -> s.payments.filter { localDate(it.timeMillis) in report.period } }.orEmpty()
+    }
     Column(Modifier.fillMaxSize().padding(pad)) {
       ScreenHeader("Month") { r?.let(::paceLevel)?.let { StatusPill(if (it == StatusLevel.GOOD) "On track" else "Spending too fast", it.tone()) } }
       Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Dimens.Gutter)) {
@@ -129,7 +133,6 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
             EmptyState("No payments yet", "Your month appears here once bank email are read.")
             return@Column
         }
-        val inPeriod = s.payments.filter { localDate(it.timeMillis) in r.period }
         PaceCard(r, s, onInvested = { invested = true }, onExplain = { explanation = it })
         Spacer(Modifier.height(Dimens.SectionGap))
         if (cr != null && cr.stats.any { it.total > 0 }) {
@@ -140,7 +143,7 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
         Spacer(Modifier.height(12.dp))
 
         sheet?.let { id ->
-            val accounts = rememberAccounts(s)
+            val accounts = s.accountReport
             val account = if (id.startsWith(ACCOUNT)) id.removePrefix(ACCOUNT) else null
             val title = when {
                 id == UNSORTED -> "No category"
@@ -155,7 +158,7 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
                 "" -> accounts.noAccount?.paymentIds.orEmpty().toSet()
                 else -> accounts.accounts.firstOrNull { it.digits == account }?.paymentIds.orEmpty().toSet()
             }
-            val list = inPeriod.filter {
+            val list = remember(id, inPeriod, ids) { inPeriod.filter {
                 when {
                     ids != null -> it.id in ids
                     id == UNSORTED -> it.categoryId == null && !it.isRefund
@@ -163,7 +166,7 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
                     id == CASH -> it.source == PaymentSource.CASH
                     else -> it.categoryId == id
                 }
-            }.sortedByDescending { it.timeMillis }
+            }.sortedByDescending { it.timeMillis } }
             if (open == null) CategorySheet(title, list, s, r.today, onDismiss = { sheet = null }, onOpen = { open = it })
         }
       }
@@ -283,7 +286,9 @@ private fun PaceCard(r: Report, s: UiState, onInvested: () -> Unit, onExplain: (
                 )
             }
         }
-        val invested = LedgerRepository.investments(s.rows).filter { it.outflow && localDate(it.timeMillis) in p }.sumOf { it.amount }
+        val invested = remember(s.rows, p) {
+            LedgerRepository.investments(s.rows).filter { it.outflow && localDate(it.timeMillis) in p }.sumOf { it.amount }
+        }
         val stats = buildList {
             r.projected?.let { proj ->
                 add(Stat(money(proj), "At this rate", C.criticalText.takeIf { budget != null && proj > budget }, onClick = { Explain.atThisRate(r)?.let(onExplain) }))
@@ -382,7 +387,7 @@ private fun categorySlices(cr: CategoryReport, inPeriod: List<Payment>): List<Sl
 
 @Composable
 private fun accountSlices(s: UiState, inPeriod: List<Payment>): List<Slice> {
-    val r = rememberAccounts(s)
+    val r = s.accountReport
     // Accounts are not status or categories: indigo, then violet, teal and grey.
     val palette = listOf(C.accent, Color(0xFF9B6BDF), Color(0xFF2BA5B5), C.ink2)
     val named = r.accounts.filter { it.spent > 0 }.mapIndexed { i, a ->
@@ -465,8 +470,8 @@ private fun SliceRow(sl: Slice, total: Double, onClick: () -> Unit) {
 /** What you regretted: the most direct list of things to cut. */
 @Composable
 private fun Regrets(inPeriod: List<Payment>, r: Report, onSeeAll: () -> Unit, onOpen: (String) -> Unit) {
-    val regrets = inPeriod.filter { it.worth == false && !it.isRefund }
-    val groups = regrets.groupBy { Insights.normalizePayee(it.payee) }
+    val regrets = remember(inPeriod) { inPeriod.filter { it.worth == false && !it.isRefund } }
+    val groups = remember(regrets) { regrets.groupBy { Insights.normalizePayee(it.payee) } }
     // Only the top payee fits; "See all" opens every regret, so none is hidden without a cue.
     SectionTitle("Regrets", extra = "This month", trailing = if (groups.size > 1) ({
         LinkButton("See all ${regrets.size}", trailingIcon = Icons.AutoMirrored.Filled.KeyboardArrowRight, onClick = onSeeAll)
@@ -527,8 +532,8 @@ private fun CategorySheet(title: String, list: List<Payment>, s: UiState, today:
                 Text(money(list.sumOf { it.amount }), style = MaterialTheme.typography.titleMedium.merge(Tnum), color = C.ink)
             }
             Spacer(Modifier.height(8.dp))
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.Top) {
-                list.forEachIndexed { i, p ->
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                itemsIndexed(list, key = { _, p -> p.id }) { i, p ->
                     if (i > 0) Hairline()
                     PaymentRow(p, s.categories, onClick = { onOpen(p.id) }, today = today)
                 }

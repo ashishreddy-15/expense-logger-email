@@ -46,6 +46,7 @@ data class UiState(
     val myAccounts: String = "",
     /** Your names for accounts (last digits -> name). */
     val accountNames: Map<String, String> = emptyMap(),
+    val accountReport: dev.expenselogger.email.data.AccountsReport = dev.expenselogger.email.data.AccountsReport(emptyList(), null, emptyList()),
     /** Accounts seen in email that you said aren't yours. */
     val dismissedAccounts: Set<String> = emptySet(),
     /** Linked numbers: other number (e.g. a debit card) -> its account. */
@@ -476,6 +477,7 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
                 report = result.report, categoryReport = result.categoryReport, streaks = result.streaks,
                 categories = result.categories, commitments = result.commitments, suggestions = result.suggestions,
                 payeeRules = result.payeeRules, lastSyncMillis = result.lastSyncMillis,
+                accountReport = result.accountReport,
                 cachedCount = result.rows.size,
                 marks = marks, ignorePatterns = patterns,
             ) }
