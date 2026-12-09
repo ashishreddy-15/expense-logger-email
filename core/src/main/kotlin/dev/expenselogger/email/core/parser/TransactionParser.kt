@@ -204,6 +204,19 @@ object TransactionParser {
         myAccounts: Set<String> = emptySet(),
         selfPayees: Set<String> = emptySet(),
         savingPayees: Set<String> = emptySet(),
+    ): ParseResult = parseContentInternal(rawBody, myAccounts, selfPayees, savingPayees, null, true)
+
+    /** An email adapter supplies an evidence-backed payee; explicit null disables whole-body guessing. */
+    fun parseContent(rawBody: String, config: ParserConfig, counterparty: String?): ParseResult =
+        parseContentInternal(rawBody, config.myAccounts, config.selfPayees, config.savingPayees, counterparty, false)
+
+    private fun parseContentInternal(
+        rawBody: String,
+        myAccounts: Set<String>,
+        selfPayees: Set<String>,
+        savingPayees: Set<String>,
+        suppliedCounterparty: String?,
+        inferCounterparty: Boolean,
     ): ParseResult {
         val body = rawBody.replace(Regex("""\s+"""), " ").trim()
 
@@ -247,7 +260,7 @@ object TransactionParser {
         }
 
         val parties = if (kind == TxnKind.CREDIT || kind == TxnKind.REFUND) creditParties else debitParties
-        val counterparty = findParty(body, parties)
+        val counterparty = if (inferCounterparty) findParty(body, parties) else suppliedCounterparty
         val toSelf = (kind == TxnKind.DEBIT || kind == TxnKind.CREDIT) &&
             (selfKeyword.containsMatchIn(body) || isSelfPayee(counterparty, body, selfPayees))
         val finalKind = if (toSelf) TxnKind.SELF_TRANSFER else kind

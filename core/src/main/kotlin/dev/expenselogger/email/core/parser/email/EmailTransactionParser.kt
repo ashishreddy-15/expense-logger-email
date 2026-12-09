@@ -50,7 +50,7 @@ object EmailTransactionParser {
         val verb = if (status != null && Regex("(?i)^(?:success(?:ful)?|completed|paid)$").matches(status.trim())) {
             when (type) { "debit", "dr", "purchase" -> "debited"; "credit", "cr" -> "credited"; else -> null }
         } else null
-        val party = fields.value("merchant name", "merchant", "paid to", "payee name", "payee", "beneficiary name", "beneficiary", "recipient", "received from", "payer name")
+        val party = EmailPayee.extract(email.cleanBody, email.subject)
         val account = fields.value("account number", "account no", "a/c no", "a/c", "account", "card number", "card no", "card")
         // Put the labelled transaction amount before balance/limit figures, retaining the original
         // text for the shared parser's refund, card-payment, self-transfer and investment rules.
@@ -60,7 +60,7 @@ object EmailTransactionParser {
             account?.let { add("account $it.") }
             party?.let { add("${if (type in setOf("credit", "cr") || Regex("(?i)credited|received|refunded").containsMatchIn(fused)) "from" else "at"} $it.") }
         }.joinToString(" ")
-        val parsed = TransactionParser.parseContent("$prefix\n$fused", config)
+        val parsed = TransactionParser.parseContent("$prefix\n$fused", config, party)
         if (parsed !is ParseResult.Transaction) return parsed
         val reference = fields.value("upi reference number", "upi reference no", "upi ref no", "upi transaction id", "bank reference number", "bank reference id", "rrn", "utr", "reference number", "reference no", "transaction id", "txn id")
             ?.replace(Regex("\\s+"), "")?.takeIf { it.matches(Regex("[A-Za-z0-9/-]{6,64}")) }
