@@ -53,6 +53,10 @@ class MoreScreenshotTest {
     @Test fun sendersDark() = shot("more-senders-dark", true) { BankSendersPage(s, pad, {}, {}, {}, {}) }
     @Test fun emailLogLight() = shot("more-email-log-light") { EmailLogPage(s, pad, {}) }
     @Test fun privacyDark() = shot("more-privacy-dark", true) { AboutPage(pad, {}) }
+    @Test fun remindersLight() = shot("more-reminders-light") { NotificationsPage(s, pad, {}, {}, {}, {}, {}) }
+    @Test fun remindersDark() = shot("more-reminders-dark", true) { NotificationsPage(s, pad, {}, {}, {}, {}, {}) }
+    @Test fun advancedLight() = shot("more-advanced-light") { AdvancedPage(s, pad, {}, {}, {}, {}, {}) }
+    @Test fun advancedDark() = shot("more-advanced-dark", true) { AdvancedPage(s.copy(notificationFallback = true), pad, {}, {}, {}, {}, {}) }
 
     private fun vmShot(name: String, dark: Boolean, content: @Composable (EmailViewModel) -> Unit) {
         val models = androidx.lifecycle.ViewModelStore()

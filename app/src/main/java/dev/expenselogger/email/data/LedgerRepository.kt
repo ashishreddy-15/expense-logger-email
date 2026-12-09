@@ -80,8 +80,8 @@ object LedgerRepository {
     fun emailSpends(rows: List<EmailRow>): List<EmailSpend> = rows.mapNotNull { r ->
         val t = r.result as? ParseResult.Transaction ?: return@mapNotNull null
         when (t.kind) {
-            TxnKind.DEBIT -> EmailSpend(r.email.id, r.email.timeMillis, t.amount, t.counterparty, t.account)
-            TxnKind.REFUND -> EmailSpend(r.email.id, r.email.timeMillis, -t.amount, t.counterparty, t.account)
+            TxnKind.DEBIT -> EmailSpend(r.email.id, r.email.timeMillis, t.amount, t.counterparty, t.account, r.source)
+            TxnKind.REFUND -> EmailSpend(r.email.id, r.email.timeMillis, -t.amount, t.counterparty, t.account, r.source)
             else -> null
         }
     }
@@ -121,8 +121,11 @@ object LedgerRepository {
         store: LedgerStore = LedgerStore.get(context),
         prefs: Prefs = Prefs(context),
         zone: ZoneId = ZoneId.systemDefault(),
+        notifications: List<dev.expenselogger.email.data.notif.LoggedNotification> = emptyList(),
     ): Snapshot {
-        val rows = EmailPipeline.process(emails, EmailPipeline.inputs(prefs, store))
+        val inputs = EmailPipeline.inputs(prefs, store)
+        val rows = EmailPipeline.process(emails, inputs,
+            if (prefs.notificationFallback) dev.expenselogger.email.data.notif.NotificationPipeline.rows(notifications, inputs.config) else emptyList())
         val categories = store.categories()
         val commitments = store.commitments()
         val billKeys = commitments.filter { it.kind == CommitmentKind.BILL }.map { it.payeeKey }.toSet()
@@ -171,7 +174,9 @@ object LedgerRepository {
         val lookback = days ?: prefs.lookbackDays
         val sinceMillis = (nowMillis - lookback.toLong() * 86_400_000L).coerceAtLeast(0L)
         val cached = store.cachedEmails(sinceMillis = sinceMillis)
-        return build(context, cached, nowMillis, store, prefs, zone)
+        val notifications = if (prefs.notificationFallback && dev.expenselogger.email.data.notif.MoneyNotificationListener.hasAccess(context))
+            dev.expenselogger.email.data.notif.NotificationStore.get(context).all(sinceMillis) else emptyList()
+        return build(context, cached, nowMillis, store, prefs, zone, notifications)
     }
 
     /**
@@ -216,6 +221,7 @@ object LedgerRepository {
      *   after a `UIDVALIDITY` reset).
      * - Persists updated `SyncCursor` per account.
      */
+    @Synchronized
     fun syncAll(
         context: Context,
         nowMillis: Long = System.currentTimeMillis(),
@@ -226,6 +232,9 @@ object LedgerRepository {
     ): SyncSummary {
         val accounts = store.emailAccounts()
         if (accounts.isEmpty()) return SyncSummary(0, 0, 0)
+        val before = if (prefs.nudges && prefs.onboarded) runCatching {
+            reparse(context, nowMillis = nowMillis, store = store, prefs = prefs)
+        }.getOrNull() else null
 
         var synced = 0
         var newEmails = 0
@@ -261,6 +270,16 @@ object LedgerRepository {
                 synced++
             }.onFailure { err ->
                 errors[stored.config.id] = classifySyncError(err)
+            }
+        }
+        // Notification failure must never turn a successful read-only sync into a failed sync.
+        if (synced > 0 && prefs.onboarded && (prefs.missedSavingEnabled || before != null)) {
+            val after = runCatching { reparse(context, nowMillis = nowMillis, store = store, prefs = prefs) }.getOrNull()
+            if (after != null) {
+                runCatching {
+                    if (before != null && newEmails > 0) dev.expenselogger.email.data.reminders.PostSyncNudge.show(context, before, after, nowMillis)
+                }
+                runCatching { dev.expenselogger.email.data.reminders.MissedSavingAlert.check(context, snapshot = after) }
             }
         }
         return SyncSummary(

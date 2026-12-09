@@ -142,6 +142,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("nudges", false)
         set(v) = sp.edit { putBoolean("nudges", v) }
 
+    /** Independent from UPI emails; requires explicit Android notification access too. */
+    var notificationFallback: Boolean
+        get() = sp.getBoolean("notification_fallback", false)
+        set(v) = sp.edit { putBoolean("notification_fallback", v) }
+
+    var missedSavingEnabled: Boolean
+        get() = sp.getBoolean("missed_saving_enabled", true)
+        set(v) = sp.edit { putBoolean("missed_saving_enabled", v) }
+
     /** Evening check-in, morning brief and weekly recap. Times are minutes after midnight. */
     var reminders: ReminderSettings
         get() = ReminderSettings(

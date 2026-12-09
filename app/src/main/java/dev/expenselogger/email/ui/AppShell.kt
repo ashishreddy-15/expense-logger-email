@@ -74,10 +74,11 @@ val MAX_CONTENT_WIDTH = 600.dp
 data class PermissionActions(
     val connectEmail: () -> Unit,
     val importEmail: () -> Unit,
-    /** RECEIVE_email + POST_NOTIFICATIONS (payment nudge). */
+    /** POST_NOTIFICATIONS (post-sync spending nudge). */
     val requestNudgePermissions: () -> Unit,
     /** POST_NOTIFICATIONS only (reminders). */
     val requestPostNotifications: () -> Unit,
+    val openListenerSettings: () -> Unit = {},
 )
 
 /**

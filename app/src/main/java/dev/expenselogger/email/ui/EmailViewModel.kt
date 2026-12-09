@@ -65,6 +65,9 @@ data class UiState(
     val budget: BudgetSettings = BudgetSettings(),
     val nudges: Boolean = false,
     val hasPostNotifications: Boolean = false,
+    val notificationFallback: Boolean = false,
+    val listenerEnabled: Boolean = false,
+    val missedSavingEnabled: Boolean = true,
     /** Spending insights; null until the local ledger is loaded. */
     val report: Report? = null,
     val lastSyncMillis: Long = 0,
@@ -127,6 +130,7 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
     fun completeOnboarding() {
         prefs.onboarded = true
         _state.update { it.copy(onboarded = true) }
+        dev.expenselogger.email.data.reminders.Reminders.reschedule(getApplication())
     }
 
     fun dismissTip(id: String) {
@@ -141,7 +145,12 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
     private var reloadJob: kotlinx.coroutines.Job? = null
     private val mutationLock = kotlinx.coroutines.sync.Mutex()
 
-    init { reparse() }
+    init {
+        refresh()
+        viewModelScope.launch {
+            dev.expenselogger.email.data.notif.NotificationStore.changes.collect { reparse() }
+        }
+    }
 
     /** Runs a store change off the main thread, then recomputes everything. */
     private fun mutate(block: () -> Unit) {
@@ -299,6 +308,28 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
     fun setReminders(r: ReminderSettings) {
         prefs.reminders = r
         _state.update { it.copy(reminders = r) }
+        dev.expenselogger.email.data.reminders.Reminders.reschedule(getApplication())
+    }
+
+    fun setMissedSaving(on: Boolean) {
+        prefs.missedSavingEnabled = on
+        _state.update { it.copy(missedSavingEnabled = on) }
+    }
+
+    fun setNotificationFallback(on: Boolean) = mutate {
+        dev.expenselogger.email.data.notif.MoneyNotificationListener.setEnabled(getApplication(), on)
+        _state.update { it.copy(notificationFallback = on) }
+    }
+
+    fun clearNotifications() = mutate { dev.expenselogger.email.data.notif.NotificationStore.get(getApplication()).clear() }
+
+    fun export() = perform("Couldn't export. Please try again.") {
+        val snapshot = LedgerRepository.reparse(getApplication())
+        val file = "expense-logger-${java.time.LocalDateTime.now().format(java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))}.csv"
+        check(dev.expenselogger.email.data.CsvExport.write(getApplication(), file,
+            dev.expenselogger.email.data.CsvExport.HEADER,
+            dev.expenselogger.email.data.CsvExport.rows(snapshot.payments, snapshot.categories.associate { it.id to it.name })))
+        "CSV saved to Downloads."
     }
 
     fun setNudges(on: Boolean) {
@@ -448,7 +479,18 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() { reparse() }
+    fun refresh() {
+        val ctx = getApplication<Application>()
+        _state.update { it.copy(
+            hasPostNotifications = android.os.Build.VERSION.SDK_INT < 33 || androidx.core.content.ContextCompat.checkSelfPermission(
+                ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+            notificationFallback = prefs.notificationFallback,
+            listenerEnabled = dev.expenselogger.email.data.notif.MoneyNotificationListener.hasAccess(ctx),
+            missedSavingEnabled = prefs.missedSavingEnabled,
+        ) }
+        dev.expenselogger.email.data.reminders.Reminders.reschedule(ctx)
+        reparse()
+    }
 
     private fun perform(failure: String, work: () -> String) {
         if (_state.value.syncing) return
@@ -474,6 +516,7 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
             dev.expenselogger.email.data.EmailSyncWorker.schedulePeriodic(getApplication())
             prefs.onboarded = true
             _state.update { it.copy(onboarded = true) }
+            dev.expenselogger.email.data.reminders.Reminders.reschedule(getApplication())
             "Gmail connected. Choose Bank Email Senders, then sync."
         }
     }
@@ -533,6 +576,7 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
         } ?: error("No stream")
         prefs.onboarded = true
         _state.update { it.copy(onboarded = true) }
+        dev.expenselogger.email.data.reminders.Reminders.reschedule(getApplication())
         "${result.newlyCachedCount} emails imported on this phone."
     }
 

@@ -101,7 +101,7 @@ fun ReviewContent(
         var asking by rememberSaveable(current?.id) { mutableStateOf(false) }
         PageHeader("Review today", onBack = { a.nav(Tab.TODAY) }, trailing = {
             if (current != null) {
-                if (current.source == PaymentSource.EMAIL) LinkButton("Not a spend?") { asking = true }
+                if (current.source != PaymentSource.CASH) LinkButton("Not a spend?") { asking = true }
             }
         })
         if (current == null) {
@@ -165,7 +165,8 @@ private fun Card(p: Payment, s: UiState, today: LocalDate, a: ReviewActions, onD
             messageFor(s, p.id)?.let { msg ->
                 var showEmail by rememberSaveable(p.id) { mutableStateOf(false) }
                 Spacer(Modifier.height(8.dp))
-                LinkButton(if (showEmail) "Hide the email" else "Show the email", icon = Icons.AutoMirrored.Outlined.Message) { showEmail = !showEmail }
+                LinkButton(if (msg.notification) { if (showEmail) "Hide the alert" else "Show the alert" }
+                    else { if (showEmail) "Hide the email" else "Show the email" }, icon = Icons.AutoMirrored.Outlined.Message) { showEmail = !showEmail }
                 AnimatedVisibility(showEmail, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                     MessagePreview(msg, maxLines = 8)
                 }

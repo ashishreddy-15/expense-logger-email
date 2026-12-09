@@ -3,6 +3,7 @@ package dev.expenselogger.email.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.background
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -402,6 +403,9 @@ private fun WeekStrip(r: Report, selected: LocalDate, onSelect: (LocalDate) -> U
                  Text(
                      if (i == days.size - 1) "Today" else d.dayOfWeek.getDisplayName(java.time.format.TextStyle.NARROW, Locale.getDefault()),
                      style = MaterialTheme.typography.labelSmall,
+                     maxLines = 1,
+                     softWrap = false,
+                     autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize, stepSize = 0.5.sp),
                      fontWeight = if (isSel) FontWeight.Bold else null,
                      color = if (isSel) C.accentText else C.ink3,
                      textAlign = TextAlign.Center,
@@ -465,7 +469,7 @@ private fun Dock(s: UiState, pending: Int, onReview: () -> Unit, onCash: () -> U
     ) {
         if (!reviewed || pending > 0) {
             PrimaryButton(if (pending > 0) "Review today · $pending" else "Done for today", Modifier.weight(1f), icon = Icons.Outlined.RateReview, onClick = onReview)
-            GhostButton("Cash", Modifier.width(112.dp), icon = Icons.Filled.Add, onClick = onCash)
+            GhostButton("Cash", Modifier.width(112.dp).height(52.dp), icon = Icons.Filled.Add, size = BtnSize.SMALL, onClick = onCash)
         } else {
             GhostButton("Add cash spend", Modifier.weight(1f), icon = Icons.Filled.Add, onClick = onCash)
         }

@@ -10,7 +10,7 @@ import dev.expenselogger.email.core.contracts.EmailSenderTier
 import dev.expenselogger.email.ui.*
 
 // Navigation is confined to UI; no permission to read SMS or contacts is needed.
-enum class MorePage { HOME, BUDGET, BILLS, CATEGORIES, CATEGORY_EDIT, ACCOUNTS, NOT_COUNTED, EMAIL, SENDERS, EMAIL_LOG, HOW_IT_WORKS, ABOUT }
+enum class MorePage { HOME, BUDGET, BILLS, CATEGORIES, CATEGORY_EDIT, ACCOUNTS, NOT_COUNTED, EMAIL, SENDERS, EMAIL_LOG, NOTIFICATIONS, ADVANCED, HOW_IT_WORKS, ABOUT }
 
 @Composable
 fun MoreHome(s: UiState, pad: PaddingValues, onOpen: (MorePage) -> Unit) {
@@ -27,6 +27,11 @@ fun MoreHome(s: UiState, pad: PaddingValues, onOpen: (MorePage) -> Unit) {
             SettingsRow("Email Accounts & Sync", "${s.emailAccounts.size} connected · ${s.cachedCount} cached emails", { onOpen(MorePage.EMAIL) })
             RowDivider(); SettingsRow("Bank Email Senders", "Choose banks; UPI apps are optional", { onOpen(MorePage.SENDERS) })
             RowDivider(); SettingsRow("Email log", "What was read and why it was skipped", { onOpen(MorePage.EMAIL_LOG) })
+        } }
+        item { GroupLabel("Preferences") }
+        item { RowsCard {
+            SettingsRow("Notifications", "Check-ins, briefings and spending nudges", { onOpen(MorePage.NOTIFICATIONS) })
+            RowDivider(); SettingsRow("Advanced", "UPI notification fallback and CSV export", { onOpen(MorePage.ADVANCED) })
         } }
         item { GroupLabel("Help") }
         item { RowsCard {
@@ -99,8 +104,9 @@ fun BankSendersPage(s: UiState, pad: PaddingValues, back: () -> Unit, discover: 
 @Composable
 fun EmailLogPage(s: UiState, pad: PaddingValues, back: () -> Unit) {
     SettingsPage("Email log", pad, back, intro = "Cached alert text only. Attachments are never saved.") {
-        if (s.rows.isEmpty()) item { EmptyState("No cached emails", "Import a file or sync your chosen bank senders.") }
-        items(s.rows, key = { it.email.id }) { row ->
+        val emails = s.rows.filter { it.source == dev.expenselogger.email.core.ledger.PaymentSource.EMAIL }
+        if (emails.isEmpty()) item { EmptyState("No cached emails", "Import a file or sync your chosen bank senders.") }
+        items(emails, key = { it.email.id }) { row ->
             var open by rememberSaveable(row.email.id) { mutableStateOf(false) }
             AppCard(onClick = { open = !open }) {
                 Text(row.email.subject.ifBlank { "Bank email" }, color = C.ink)

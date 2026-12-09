@@ -64,16 +64,16 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 
 /** The email a payment came from: who sent it, when, the text, and what the parser found in it. */
-data class OriginalEmail(val sender: String?, val timeMillis: Long, val body: String, val txn: ParseResult.Transaction?, val subject: String = "")
+data class OriginalEmail(val sender: String?, val timeMillis: Long, val body: String, val txn: ParseResult.Transaction?, val subject: String = "", val notification: Boolean = false)
 
 /**
- * The original email behind an email payment ("sms:<id>"), if it's among the rows read. email payments
- * are built from those rows, so this is null only for cash entries.
+ * Original alert behind a counted payment, if it is among the loaded rows. Cash has no alert.
  */
 fun messageFor(s: UiState, paymentId: String): OriginalEmail? {
     val id = paymentId
     val row = s.rows.firstOrNull { it.email.id == id } ?: return null
-    return OriginalEmail(row.email.fromRaw, row.email.timeMillis, row.email.cleanBody, row.result as? ParseResult.Transaction, row.email.subject)
+    return OriginalEmail(row.email.fromRaw, row.email.timeMillis, row.email.cleanBody, row.result as? ParseResult.Transaction, row.email.subject,
+        row.source == PaymentSource.NOTIFICATION)
 }
 
 /**
@@ -109,7 +109,7 @@ fun PaymentDetails(
             message = message, onMonthlyBill = onMonthlyBill,
             payeeRuleCategoryId = Ledger.payeeKey(p.payee)?.let { s.payeeRules[it] },
             onRememberPayee = onRememberPayee,
-            onNotSpending = if (p.source == PaymentSource.EMAIL && !p.isRefund) ({ asking = true }) else null,
+            onNotSpending = if (p.source != PaymentSource.CASH && !p.isRefund) ({ asking = true }) else null,
             showTip = TipId.PAYMENT_SHEET !in s.dismissedTips,
             onDismissTip = { onDismissTip(TipId.PAYMENT_SHEET) },
         )
@@ -179,7 +179,7 @@ fun NotSpendingContent(
             if (payee != null) SwitchLine("Always for ${payeeTitle(payee)}", alwaysSaving) { alwaysSaving = it }
         }
         if (message != null) {
-            SectionTitle("The email")
+            SectionTitle(if (message.notification) "The UPI alert" else "The email")
             MessagePreview(message)
         }
         Spacer(Modifier.height(4.dp))

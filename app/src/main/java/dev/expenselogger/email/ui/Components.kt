@@ -334,6 +334,7 @@ fun PaymentRow(payment: Payment, categories: List<Category>, onClick: () -> Unit
                     cat?.name?.takeIf { !payment.isRefund },
                     whenLabel(payment.timeMillis, today),
                     "cash".takeIf { payment.source == PaymentSource.CASH },
+                    "UPI alert".takeIf { payment.source == PaymentSource.NOTIFICATION },
                 ).joinToString(" · ")
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = C.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -691,7 +692,8 @@ fun PaymentSheet(
                 Text("Edit", style = MaterialTheme.typography.labelLarge, color = C.accentText)
             }
             if (message != null) {
-                LinkButton(if (showMessage) "Hide the email" else "Show the email", icon = Icons.AutoMirrored.Outlined.Message) { showMessage = !showMessage }
+                LinkButton(if (message.notification) { if (showMessage) "Hide the alert" else "Show the alert" }
+                    else { if (showMessage) "Hide the email" else "Show the email" }, icon = Icons.AutoMirrored.Outlined.Message) { showMessage = !showMessage }
                 if (showMessage) MessagePreview(message, maxLines = Int.MAX_VALUE)
             }
             // Thumb zone: the "this is wrong" actions sit last.

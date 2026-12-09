@@ -15,6 +15,8 @@ data class ParsedEmail(
     /** Supply from the envelope when available; NormalizedEmail intentionally has no RFC header. */
     val messageIdHeader: String? = null,
     val duplicateOf: String? = null,
+    /** Explicit tier for locally trusted adapters such as the Android UPI package allowlist. */
+    val senderTier: EmailSenderTier? = null,
 )
 
 object EmailDeduplicator {
@@ -25,7 +27,7 @@ object EmailDeduplicator {
      */
     fun deduplicate(items: List<ParsedEmail>): List<ParsedEmail> {
         val rows = items.toMutableList()
-        fun tier(i: Int) = EmailSender.classify(rows[i].email.fromRaw, rows[i].email.hasListUnsubscribe).tier
+        fun tier(i: Int) = rows[i].senderTier ?: EmailSender.classify(rows[i].email.fromRaw, rows[i].email.hasListUnsubscribe).tier
         fun txn(i: Int) = rows[i].result as? ParseResult.Transaction
         fun normalized(s: String) = s.trim().replace(Regex("\\s+"), " ").lowercase(Locale.ROOT)
         fun ref(t: ParseResult.Transaction) = t.reference?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }

@@ -17,12 +17,14 @@ import dev.expenselogger.email.core.parser.TxnKind
 import dev.expenselogger.email.core.parser.email.EmailDeduplicator
 import dev.expenselogger.email.core.parser.email.EmailTransactionParser
 import dev.expenselogger.email.core.parser.email.ParsedEmail
+import dev.expenselogger.email.core.ledger.PaymentSource
 
 /** One cached/normalized email together with its sender classification and parse outcome. */
 data class EmailRow(
     val email: NormalizedEmail,
     val sender: EmailSenderInfo,
     val result: ParseResult,
+    val source: PaymentSource = PaymentSource.EMAIL,
 )
 
 /**
@@ -100,27 +102,31 @@ object EmailPipeline {
         }
     }
 
-    fun process(emails: List<NormalizedEmail>, input: Inputs): List<EmailRow> {
-        val firstPass = emails.map { email ->
+    fun process(emails: List<NormalizedEmail>, input: Inputs, notifications: List<EmailRow> = emptyList()): List<EmailRow> {
+        val parsedEmails = emails.map { email ->
             val sender = EmailNormalizationBridge.classifySender(
                 fromRaw = email.fromRaw,
                 hasListUnsubscribe = email.hasListUnsubscribe,
             )
-            val fused = fusedText(email)
             val parsed = EmailTransactionParser.parse(
                 email, input.config, includeUpiApps = true, allowedAddresses = input.allowedAddresses,
             )
-            val verdict = if (parsed is ParseResult.Transaction) {
-                userVerdict(email.id, email.fromDomain, fused, input)
+            EmailRow(email, sender, parsed)
+        }
+        val firstPass = (parsedEmails + notifications).map { row ->
+            val verdict = if (row.result is ParseResult.Transaction) {
+                userVerdict(row.email.id, row.email.fromDomain, fusedText(row.email), input)
             } else {
                 null
             }
-            EmailRow(email, sender, verdict?.let { ParseResult.Ignored(it) } ?: parsed)
+            row.copy(result = verdict?.let { ParseResult.Ignored(it) } ?: row.result)
         }
 
         // Explicit "Count it" marks bypass automatic deduplication.
         val candidates = firstPass.filter { input.marks[it.email.id] != MarkReason.KEEP }
-        val deduplicated = EmailDeduplicator.deduplicate(candidates.map { ParsedEmail(it.email, it.result) })
+        val deduplicated = EmailDeduplicator.deduplicate(candidates.map {
+            ParsedEmail(it.email, it.result, senderTier = it.sender.tier.takeIf { _ -> it.source == PaymentSource.NOTIFICATION })
+        })
         val results = deduplicated.iterator()
         val afterDeduplication = firstPass.map { row ->
             if (input.marks[row.email.id] == MarkReason.KEEP) row
@@ -138,7 +144,7 @@ object EmailPipeline {
         return afterDeduplication
             .map { r -> r.copy(result = applyOwnTransfer(r.email.id, r.result, paired, input.ownTransferIds, input.notOwnTransferIds)) }
             .map { r -> r.copy(result = applySaving(r.email.id, r.result, input.savingIds, input.notSavingIds)) }
-            .filter { input.selectedAccountIds.isEmpty() || it.email.accountId in input.selectedAccountIds }
+            .filter { it.source == PaymentSource.NOTIFICATION || input.selectedAccountIds.isEmpty() || it.email.accountId in input.selectedAccountIds }
     }
 
     internal fun applySaving(id: String, r: ParseResult, saving: Set<String>, notSaving: Set<String>): ParseResult {

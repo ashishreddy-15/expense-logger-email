@@ -24,6 +24,8 @@ fun MoreScreen(s: UiState, vm: EmailViewModel, pad: PaddingValues, perms: Permis
         MorePage.EMAIL -> EmailAccountsPage(s, pad, back, vm::connect, perms.importEmail, vm::sync, vm::disconnect, vm::setDays, { vm.setSchedule(hours = it) }, { vm.setSchedule(wifi = it) })
         MorePage.SENDERS -> BankSendersPage(s, pad, back, vm::discover, vm::toggleDomain, vm::setUpi)
         MorePage.EMAIL_LOG -> EmailLogPage(s, pad, back)
+        MorePage.NOTIFICATIONS -> NotificationsPage(s, pad, back, vm::setReminders, vm::setNudges, vm::setMissedSaving, perms.requestPostNotifications)
+        MorePage.ADVANCED -> AdvancedPage(s, pad, back, vm::setNotificationFallback, perms.openListenerSettings, vm::clearNotifications, vm::export)
         MorePage.HOW_IT_WORKS -> HowItWorksPage(pad, back)
         MorePage.ABOUT -> AboutPage(pad, back)
     }
