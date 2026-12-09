@@ -13,3 +13,5 @@ captures/
 probe-output/
 .env
 secrets.properties
+# Personal local model/quota notes
+docs/MODEL_GUIDE.md
