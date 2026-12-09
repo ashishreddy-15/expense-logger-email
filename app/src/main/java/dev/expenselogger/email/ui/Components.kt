@@ -1,5 +1,7 @@
 package dev.expenselogger.email.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.BorderStroke
@@ -607,6 +609,7 @@ fun PaymentSheet(
     /** One-time inline tip for first-time visitors. */
     showTip: Boolean = false,
     onDismissTip: () -> Unit = {},
+    onNamePayment: ((String) -> Unit)? = null,
 ) {
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var showMessage by remember { mutableStateOf(false) }
@@ -617,6 +620,8 @@ fun PaymentSheet(
     }
     val rememberPayee = if (payment.categoryId != null) hasPayeeRule else rememberForNew
     var editingNote by remember { mutableStateOf(false) }
+    var naming by remember(payment.id) { mutableStateOf(false) }
+    var name by remember(payment.id) { mutableStateOf("") }
     if (editingNote) NoteDialog(payment.note.orEmpty(), onDismiss = { editingNote = false }) { onNote(it.trim().ifEmpty { null }); editingNote = false }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -634,6 +639,25 @@ fun PaymentSheet(
                     style = MaterialTheme.typography.headlineLarge.merge(Tnum), color = C.ink,
                 )
                 Text("${payeeTitle(payment.payee)} · ${whenLabel(payment.timeMillis)}", style = MaterialTheme.typography.bodyMedium, color = C.ink2)
+            }
+            if (onMonthlyBill != null && !payment.isRefund) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Monthly bill", style = MaterialTheme.typography.bodyMedium, color = C.ink)
+                        Text(
+                            if (payeeKey == null) "Monthly bills are grouped by payee. This payment has no payee name."
+                            else "Kept aside from your budget each month; doesn't count against your daily limit",
+                            style = MaterialTheme.typography.bodySmall, color = C.ink3,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = payment.isBill, onCheckedChange = onMonthlyBill,
+                        enabled = payeeKey != null,
+                        modifier = Modifier.semantics { contentDescription = "Monthly bill" },
+                    )
+                }
+                if (payeeKey == null && onNamePayment != null) LinkButton("Name this payment") { naming = true }
             }
             if (showTip) {
                 InlineTip(
@@ -665,19 +689,6 @@ fun PaymentSheet(
                     )
                 }
             }
-            if (onMonthlyBill != null && !payment.isRefund && Ledger.payeeKey(payment.payee) != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Monthly bill", style = MaterialTheme.typography.bodyMedium, color = C.ink)
-                        Text(
-                            "Kept aside from your budget each month; doesn't count against your daily limit",
-                            style = MaterialTheme.typography.bodySmall, color = C.ink3,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Switch(checked = payment.isBill, onCheckedChange = onMonthlyBill)
-                }
-            }
             // The note opens its own small dialog, so the keyboard never squeezes this sheet.
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
@@ -705,6 +716,15 @@ fun PaymentSheet(
             }
         }
     }
+    if (naming) AlertDialog(onDismissRequest = { naming = false }, title = { Text("Name this payment") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(name, { name = it.take(100) }, label = { Text("Payee or bill name") }, singleLine = true)
+            Text("Use the same name for future unnamed payments to count them as this bill.")
+        } },
+        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = {
+            onNamePayment?.invoke(name.trim()); naming = false
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { naming = false }) { Text("Cancel") } })
 }
 
 /** The big number. Shrinks to fit the width (narrow screens, large font settings) instead of wrapping. */

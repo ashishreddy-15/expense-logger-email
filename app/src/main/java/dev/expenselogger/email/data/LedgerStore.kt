@@ -111,10 +111,27 @@ class LedgerStore internal constructor(
         )
 
         Categories.DEFAULTS.forEachIndexed { i, c -> db.insert("category", null, c.toValues(i)) }
+        createPaymentPayees(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // v1 is the initial Email Edition schema; future migrations go here incrementally.
+        if (oldVersion < 2) createPaymentPayees(db)
+    }
+
+    private fun createPaymentPayees(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS payment_payee(payment_id TEXT PRIMARY KEY, name TEXT NOT NULL)")
+    }
+
+    fun paymentPayees(): Map<String, String> = readableDatabase.rawQuery("SELECT payment_id,name FROM payment_payee", null).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
+    }
+
+    fun setPaymentPayee(paymentId: String, name: String) {
+        val clean = name.trim().replace(Regex("\\s+"), " ").take(100)
+        require(clean.isNotEmpty())
+        writableDatabase.insertWithOnConflict("payment_payee", null, ContentValues().apply {
+            put("payment_id", paymentId); put("name", clean)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     // ---- email accounts & sync cursors
@@ -225,6 +242,7 @@ class LedgerStore internal constructor(
         try {
             db.delete("email_account", "id=?", arrayOf(accountId))
             if (purgeCachedEmails) {
+                db.delete("payment_payee", "payment_id IN (SELECT msg_id FROM email_cache WHERE account_id=?)", arrayOf(accountId))
                 db.delete("email_cache", "account_id=?", arrayOf(accountId))
             }
             db.setTransactionSuccessful()
@@ -516,6 +534,7 @@ class LedgerStore internal constructor(
         try {
             db.delete("cash", "id=?", arrayOf(id.toString()))
             db.delete("assignment", "payment_id=?", arrayOf(paymentId))
+            db.delete("payment_payee", "payment_id=?", arrayOf(paymentId))
             db.setTransactionSuccessful()
         } finally {
             db.endTransaction()
@@ -590,7 +609,7 @@ class LedgerStore internal constructor(
 
     companion object {
         const val DB_NAME = "ledger_email.db"
-        const val DB_VERSION = 1
+        const val DB_VERSION = 2
         /** Privacy & storage invariant: cap locally cached email text at 16 KB UTF-8. */
         const val MAX_CACHED_BODY_BYTES = 16 * 1024
         const val MAX_SNIPPET_CHARS = 512

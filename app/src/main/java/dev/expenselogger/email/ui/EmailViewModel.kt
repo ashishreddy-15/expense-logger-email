@@ -201,6 +201,8 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun namePayment(paymentId: String, name: String) = mutate { ledger.setPaymentPayee(paymentId, name) }
+
     /** Changes what a bill sets aside each month. */
     fun setBillExpected(payeeKey: String, amount: Double) {
         val c = _state.value.commitments.firstOrNull { it.payeeKey == payeeKey } ?: return

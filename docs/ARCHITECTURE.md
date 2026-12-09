@@ -64,6 +64,7 @@ Unlike `expense-logger` (which used Android's `Long` SMS row ID), emails use cro
 - `email_account(id TEXT PK, label, host, port, username, folder, use_gmail_ext, uid_validity, last_uid, last_sync)`
 - `email_cache(msg_id TEXT PK, account_id, time, from_raw, from_address, from_domain, subject, clean_body, snippet, has_list_unsubscribe, has_pdf)`
 - `message_mark(msg_id TEXT PK, reason, time)` (replaces `sms_mark`)
+- Schema version 2 adds `payment_payee(payment_id TEXT PK, name TEXT NOT NULL)` for user-entered names on unnamed payments. Offline ledger builds apply these overrides by stable payment ID without changing cached email text. Today and Month expose naming beside the monthly-bill control; bill grouping uses the same normalized payee key as named bank alerts. Future unnamed payments require the same user-entered name; no recurring identity is guessed. Deleting cash or purging an email account removes its name overrides. The additive upgrade preserves existing ledger data.
 - Existing tables ported from `expense-logger`: `category`, `assignment`, `payee_rule`, `cash`, `reviewed_day`, `commitment`, `ignore_pattern`.
 - Credentials stored separately in SharedPreferences encrypted via Android Keystore (`AES/GCM/NoPadding`, 256-bit key in `AndroidKeyStore`, `allowBackup="false"`).
 

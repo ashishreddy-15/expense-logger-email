@@ -80,6 +80,7 @@ class TodayActions(
     val editBudget: () -> Unit = {},
     val openBills: () -> Unit = {},
     val dismissTip: (String) -> Unit = {},
+    val namePayment: (String, String) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -99,6 +100,7 @@ fun TodayScreen(
             categorize = vm::categorize, setWorth = vm::setWorth, setNote = vm::setNote,
             addCash = { a, p, c -> vm.addCash(a, p, c) }, deleteCash = vm::deleteCash,
             notSpending = vm::notSpending, setMonthlyBill = vm::setMonthlyBill, setPayeeRule = vm::setPayeeRule,
+            namePayment = vm::namePayment,
             editBudget = onEditBudget, openBills = onOpenBills, dismissTip = vm::dismissTip,
         ),
     )
@@ -209,6 +211,7 @@ fun TodayContent(
             onMonthlyBill = { a.setMonthlyBill(p.id, it) },
             onRememberPayee = { a.setPayeeRule(p.id, it) },
             onDismissTip = a.dismissTip,
+            onNamePayment = { a.namePayment(p.id, it) },
         )
     }
     if (addingCash) CashSheet(s.categories, onDismiss = { addingCash = false }) { amt, who, cat -> a.addCash(amt, who, cat); addingCash = false }

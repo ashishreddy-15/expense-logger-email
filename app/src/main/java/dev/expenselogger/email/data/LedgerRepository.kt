@@ -130,7 +130,10 @@ object LedgerRepository {
         val commitments = store.commitments()
         val billKeys = commitments.filter { it.kind == CommitmentKind.BILL }.map { it.payeeKey }.toSet()
         val payeeRules = store.payeeRules()
-        val payments = Ledger.build(emailSpends(rows), store.cash(), store.assignments(), payeeRules, categories, billKeys)
+        val names = store.paymentPayees()
+        val spends = emailSpends(rows).map { it.copy(payee = names[it.messageId] ?: it.payee) }
+        val cash = store.cash().map { it.copy(payee = names["cash:${it.id}"] ?: it.payee) }
+        val payments = Ledger.build(spends, cash, store.assignments(), payeeRules, categories, billKeys)
         val settings = prefs.budget
         val report = Insights.report(Ledger.spendEvents(payments), settings, nowMillis, zone, commitments)
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()

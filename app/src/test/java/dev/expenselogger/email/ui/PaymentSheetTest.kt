@@ -6,10 +6,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.github.takahirom.roborazzi.captureRoboImage
 import dev.expenselogger.email.core.ledger.Categories
 import dev.expenselogger.email.core.ledger.CategorySource
 import dev.expenselogger.email.core.ledger.Ledger
@@ -49,6 +55,51 @@ class PaymentSheetTest {
         worth = null,
         note = null,
     )
+
+    @Test fun monthlyBillIsVisibleWithoutScrollingAndKeepsItsStateOnReopen() {
+        var open by mutableStateOf(true)
+        var payment by mutableStateOf(samplePayment())
+        rule.setContent { AppTheme {
+            if (open) PaymentDetails(payment, UiState(payments = listOf(payment), categories = Categories.DEFAULTS),
+                onDismiss = { open = false }, onCategorize = { _, _ -> }, onWorth = {}, onNote = {},
+                onDeleteCash = {}, onNotSpending = { _, _ -> },
+                onMonthlyBill = { payment = payment.copy(isBill = it) })
+        } }
+        rule.onNodeWithText("Monthly bill").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Monthly bill").assertIsOff().performClick()
+        rule.onNodeWithContentDescription("Monthly bill").assertIsOn()
+        open = false
+        rule.waitForIdle()
+        open = true
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Monthly bill").assertIsOn().performClick()
+        rule.onNodeWithContentDescription("Monthly bill").assertIsOff()
+    }
+
+    @Test fun unnamedPaymentExplainsWhyBillControlIsUnavailable() {
+        rule.setContent { AppTheme {
+            PaymentSheet(samplePayment(payee = null), Categories.DEFAULTS, {}, { _, _ -> }, {}, {}, {}, onMonthlyBill = {})
+        } }
+        rule.onNodeWithText("Monthly bill").assertIsDisplayed()
+        rule.onNodeWithText("Monthly bills are grouped by payee. This payment has no payee name.").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Monthly bill").assertIsNotEnabled()
+    }
+
+    @Test fun unnamedPaymentCanBeNamedThenMarkedAsMonthlyBill() {
+        var payment by mutableStateOf(samplePayment(payee = null))
+        rule.setContent { AppTheme {
+            PaymentDetails(payment, UiState(payments = listOf(payment), categories = Categories.DEFAULTS),
+                {}, { _, _ -> }, {}, {}, {}, { _, _ -> },
+                onMonthlyBill = { payment = payment.copy(isBill = it) },
+                onNamePayment = { payment = payment.copy(payee = it) })
+        } }
+        rule.onRoot().captureRoboImage("build/screenshots/payment-monthly-bill-unknown.png")
+        rule.onNodeWithText("Name this payment").performClick()
+        rule.onNodeWithText("Payee or bill name").performTextInput("Internet bill")
+        rule.onNodeWithText("Save").performClick()
+        rule.onNodeWithContentDescription("Monthly bill").performClick().assertIsOn()
+        assertEquals("Internet bill", payment.payee)
+    }
 
     @Test
     fun uncheckingAfterCategorizingPersistsAcrossReopen() {

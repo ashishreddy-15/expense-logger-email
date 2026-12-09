@@ -81,6 +81,7 @@ class MonthActions(
     val editBudget: () -> Unit = {},
     val openBills: () -> Unit = {},
     val dismissTip: (String) -> Unit = {},
+    val namePayment: (String, String) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -100,6 +101,7 @@ fun MonthScreen(
             editBudget = onEditBudget,
             openBills = onOpenBills,
             dismissTip = vm::dismissTip,
+            namePayment = vm::namePayment,
         ),
     )
 }
@@ -185,6 +187,7 @@ fun MonthContent(s: UiState, pad: PaddingValues, a: MonthActions, byAccount: Boo
             onMonthlyBill = { a.setMonthlyBill(p.id, it) },
             onRememberPayee = { a.setPayeeRule(p.id, it) },
             onDismissTip = a.dismissTip,
+            onNamePayment = { a.namePayment(p.id, it) },
         )
     }
 }
