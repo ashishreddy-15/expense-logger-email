@@ -34,9 +34,9 @@ Coordination board for parallel execution.
 
 | ID | Owner | Status | Exclusive Paths | Summary & Verification Gate |
 |---|---|---|---|---|
-| **T03** | `codex` | `TODO` | `core/src/*/kotlin/.../email/sender/**`, `core/src/*/kotlin/.../email/norm/**` | Implement `EmailSender` (HDFC, ICICI, SBI, SBI Card, UPI apps, brokers/MFs, bulk/promo headers) and `EmailNormalizer` (MIME multipart + Jsoup table flattening + footer/promo stripping). **Gate:** `./gradlew :core:test --tests "*Normalizer*" --tests "*EmailSender*"` |
+| **T03** | `codex` | `DONE` | `core/src/*/kotlin/.../email/sender/**`, `core/src/*/kotlin/.../email/norm/**` | Implement `EmailSender` (HDFC, ICICI, SBI, SBI Card, UPI apps, brokers/MFs, bulk/promo headers) and `EmailNormalizer` (MIME multipart + Jsoup table flattening + footer/promo stripping). **Gate:** `./gradlew :core:test --tests "*Normalizer*" --tests "*EmailSender*"` |
 | **T04** | `codex` | `TODO` | `core/src/*/kotlin/.../parser/email/**`, `core/src/test/resources/fixtures/**` | Email-hardened parsing: Subject+Body fusion, Statement Guard, table key-value extractors for HDFC/ICICI/SBI/UPI fixtures, Tier-1-wins-over-Tier-2 deduplication (RRN/UTR + 5-min window). **Gate:** `./gradlew :core:test` |
-| **T05** | `agy` | `TODO` | `app/src/*/java/.../data/**` (except `reminders/` & `CsvExport.kt`) | Android data layer: SQLite `LedgerStore` (`email_account`, `email_cache`, string `message_mark`), Android Keystore AES-GCM credential cipher, `EmailPipeline`, `LedgerRepository`, `WorkManager` periodic sync worker, `MboxEmlImporter`. **Gate:** `./gradlew :app:testDebugUnitTest` |
+| **T05** | `agy` | `DONE` | `app/src/*/java/.../data/**` (except `reminders/` & `CsvExport.kt`) | Android data layer: SQLite `LedgerStore` (`email_account`, `email_cache`, string `message_mark`), Android Keystore AES-GCM credential cipher, `EmailPipeline`, `LedgerRepository`, `WorkManager` periodic sync worker, `MboxEmlImporter`. **Gate:** `./gradlew :app:testDebugUnitTest` |
 
 ### Gate 2 — Merge & Cross-Review
 - `agy` merges `T03` + `T04` + `T05` into `main` and runs `./gradlew :core:test :app:testDebugUnitTest`.
