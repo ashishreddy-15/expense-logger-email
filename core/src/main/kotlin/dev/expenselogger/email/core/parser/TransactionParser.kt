@@ -85,7 +85,7 @@ object TransactionParser {
     private val limit = Regex("""\b(?:lmt|limit)\b[^0-9]{0,20}?$NUM""", I)
 
     private val accountTagged = Regex(
-        """(?:a/?c|acct|account|card|ac)\b\.?\s*(?:no\.?|number)?\s*(?:ending\s*(?:with|in)?)?\s*[:\-]?\s*[xX*#.]*\s*([0-9]{3,6})\b""",
+        """\b(?:a/?c|acct|account|card|ac)\b\.?\s*(?:no\.?|number)?\s*(?:\(\s*)?(?:ending\s*(?:with|in)?)?\s*[:\-]?\s*[xX*#.]*\s*([0-9]{3,6})\b""",
         I,
     )
     private val accountMasked = Regex("""[xX*]{2,}([0-9]{3,6})\b""")

@@ -80,5 +80,6 @@ class EmailPayeeTest {
         assertEquals(125.0, transaction.amount, 0.0)
         assertEquals("*******sample@ybl", transaction.counterparty)
         assertEquals(TxnKind.DEBIT, transaction.kind)
+        assertEquals("9001", transaction.account)
     }
 }
