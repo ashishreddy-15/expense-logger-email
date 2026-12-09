@@ -84,12 +84,6 @@ object TransactionParser {
     private val balance = Regex("""\bbal(?:ance)?\b[^0-9\-]{0,20}?(-?[0-9][0-9,]*(?:\.[0-9]{1,2})?)""", I)
     private val limit = Regex("""\b(?:lmt|limit)\b[^0-9]{0,20}?$NUM""", I)
 
-    private val accountTagged = Regex(
-        """\b(?:a/?c|acct|account|card|ac)\b\.?\s*(?:no\.?|number)?\s*(?:\(\s*)?(?:ending\s*(?:with|in)?)?\s*[:\-]?\s*[xX*#.]*\s*([0-9]{3,6})\b""",
-        I,
-    )
-    private val accountMasked = Regex("""[xX*]{2,}([0-9]{3,6})\b""")
-
     // An OTP keyword with no completed-transaction verb. Real alerts that say "never share
     // your OTP" also say "debited"/"spent", so they are not caught here.
     private val otpWord = Regex("""\b(?:otp|one[- ]time password|verification code|passcode)\b""", I)
@@ -322,12 +316,7 @@ object TransactionParser {
         return candidates.firstNotNullOfOrNull { it.value.toMoney()?.takeIf { v -> v > 0 } }
     }
 
-    private fun findAccounts(body: String): List<String> =
-        (accountTagged.findAll(body) + accountMasked.findAll(body))
-            .sortedBy { it.range.first }
-            .map { it.groupValues[1] }
-            .distinct()
-            .toList()
+    private fun findAccounts(body: String): List<String> = AccountIdentifiers.find(body)
 
     private fun direction(body: String): TxnKind? {
         val d = debitVerb.find(body)?.range?.first

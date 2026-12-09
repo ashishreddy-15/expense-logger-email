@@ -58,7 +58,6 @@ object EmailTransactionParser {
             amount?.let { add("INR $it") }
             verb?.let { add(it) }
             account?.let { add("account $it.") }
-            party?.let { add("${if (type in setOf("credit", "cr") || Regex("(?i)credited|received|refunded").containsMatchIn(fused)) "from" else "at"} $it.") }
         }.joinToString(" ")
         val parsed = TransactionParser.parseContent("$prefix\n$fused", config, party)
         if (parsed !is ParseResult.Transaction) return parsed
