@@ -15,6 +15,13 @@ After finishing a task, append a brief entry below.
 - **Build note:** Local machine currently has `git`, `codex`, and `mise`, but no JDK or Android SDK installed yet. Gradle verification (`./gradlew :core:test :probe:classes :app:assembleDebug`) should be run as soon as JDK 17+ (and Android SDK API 37 for `:app`) are installed.
 - **Next:** Wave 1 in parallel — `codex` on `T01` (`codex/t01-imap-probe`), `agy` on `T02` (`agy/t02-core-port`).
 
+### [2026-12-09] T01 — Read-only IMAP & Phase 0 probe (`codex`)
+- **Branch:** `codex/t01-imap-probe`
+- **Implementation commit:** `c1281d2` (this handoff is recorded in a following documentation commit).
+- **Files touched:** `core/src/main/kotlin/dev/expenselogger/email/core/email/imap/GmailImapConnector.kt`, matching `core/src/test/kotlin/.../email/imap/GmailImapConnectorTest.kt`, `probe/src/main/kotlin/dev/expenselogger/email/probe/Main.kt`, `probe/src/test/kotlin/dev/expenselogger/email/probe/ProbeTest.kt`, `probe/README.md`, and this log. Frozen contracts and other tasks' implementation paths unchanged. Task board left unchanged to honor strict exclusive-path instruction.
+- **Implementation:** verified TLS, READ_ONLY folder access, PEEK body reads, envelope-only discovery with bulk headers, Gmail capability detection / X-GM-RAW search / account-scoped X-GM-MSGID IDs, standard IMAP search fallback, UIDVALIDITY cursor reset, exact local sender-domain enforcement, attachment skipping and bounded text extraction. CLI provides discover/fetch/anonymize/export-csv, hidden/environment credentials, sanitized diagnostics and no body/credential output.
+- **Verification:** `./gradlew :core:test :probe:test` — PASS after fixes, final run BUILD SUCCESSFUL. Tests cover stable IDs, sender display-name/suffix/multiple-address spoof rejection, anonymization, argument-error secrecy and CSV escaping/formula protection. No real mailbox or protocol integration test was run; Gate 1 still requires user Gmail access.
+- **Limits / edge cases:** CSV is email coverage metadata, not parsed transactions (T02/T04 dependencies). Probe does not persist cursors or raw bodies; core returns cursors for caller persistence. Empty allowlist requires an explicit non-INBOX CLI folder. Anonymization is intentionally conservative plain-text redaction: amounts/dates become zeros, unknown words become REDACTED; fixtures require review and synthetic replacement before commit. Text extraction is limited to 16K characters per text representation; downstream normalized-cache byte limits remain T03/T05 responsibility. Missing advertised Gmail IDs fail rather than silently changing ID scheme. Gmail search rejection falls back to standard date search with the same local sender check.
 
 ### [2026-12-09] T02 — Core Port (`parser`, `ledger`, `insights`) (`agy`)
 - **Branch:** `agy/t02-core-port`
@@ -30,3 +37,4 @@ After finishing a task, append a brief entry below.
   - Updated `Duplicates.find` to accept `EmailSenderTier` (default `BANK_OR_CARD`) so Tier-1 bank alerts always beat Tier-2 UPI app alerts on matching reference/UTR even if the UPI alert arrives earlier; added `UTR` to reference regex.
   - Zero `android.*` / `androidx.*` imports verified across `:core`.
 - **Verification:** `./gradlew :core:test --rerun-tasks` — GREEN (all 6 test classes passing, zero compiler warnings).
+- **Merge note (`agy`):** Merged `agy/t02-core-port` and `codex/t01-imap-probe` into `main` with zero code conflicts. Follow-up perf note for `GmailImapConnector`: if `discover` on large 60-day inboxes is slow due to per-message `UID FETCH <uid> (X-GM-MSGID)` round trips, batch `X-GM-MSGID` fetching across UID ranges.
