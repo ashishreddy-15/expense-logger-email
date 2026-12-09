@@ -57,6 +57,7 @@ fun EmailAccountsPage(s: UiState, pad: PaddingValues, back: () -> Unit, connect:
         }
         item {
             PrimaryButton(if (s.syncing) "Working…" else "Sync now", enabled = s.emailAccounts.isNotEmpty() && !s.syncing, onClick = sync)
+            if (s.syncing) s.syncProgress?.let { Text(it, color = C.ink2) }
             s.message?.let { Text(it, color = C.ink2) }
         }
         item { GroupLabel("How far back to look") }

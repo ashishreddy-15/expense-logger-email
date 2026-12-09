@@ -57,6 +57,7 @@ data class UiState(
     val savingPayees: List<String> = emptyList(),
     val lookbackDays: Int = 90,
     val syncing: Boolean = false,
+    val syncProgress: String? = null,
     val cachedCount: Int = 0,
     val rows: List<EmailRow> = emptyList(),
     val reasons: Map<IgnoreReason, Int> = emptyMap(),
@@ -494,10 +495,10 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun perform(failure: String, work: () -> String) {
         if (_state.value.syncing) return
-        _state.update { it.copy(syncing = true, message = null) }
+        _state.update { it.copy(syncing = true, syncProgress = null, message = null) }
         viewModelScope.launch {
             val message = withContext(Dispatchers.IO) { runCatching(work).getOrElse { failure } }
-            _state.update { it.copy(syncing = false, message = message) }
+            _state.update { it.copy(syncing = false, syncProgress = null, message = message) }
             reparse()
         }
     }
@@ -533,7 +534,10 @@ class EmailViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun sync() = perform("Couldn't sync. Please try again.") {
-        val summary = LedgerRepository.syncAll(getApplication())
+        val connector = dev.expenselogger.email.core.email.imap.GmailImapConnector { progress ->
+            _state.update { it.copy(syncProgress = syncProgressText(progress)) }
+        }
+        val summary = LedgerRepository.syncAll(getApplication(), connector = connector)
         if (summary.hasErrors) "Some accounts couldn't sync. Check the App Password and connection."
         else "Sync complete. ${summary.newEmailsCached} emails added."
     }

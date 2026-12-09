@@ -16,8 +16,12 @@ import java.util.Date
 import java.util.Properties
 
 /** TLS-only, read-only transport. No protocol debugging or credentials are logged. */
-class GmailImapConnector : EmailConnector {
+enum class MailboxStage { CONNECTING, SEARCHING, HEADERS, READING }
+data class MailboxProgress(val stage: MailboxStage, val completed: Int = 0, val total: Int = 0)
+
+class GmailImapConnector(private val onProgress: (MailboxProgress) -> Unit = {}) : EmailConnector {
     private fun <T> connected(account: EmailAccountConfig, password: String, block: (Store) -> T): T {
+        onProgress(MailboxProgress(MailboxStage.CONNECTING))
         val protocol = if (account.useGmailExtensions) "gimaps" else "imaps"
         val props = Properties().apply {
             for (prefix in listOf("mail.imaps", "mail.gimaps")) {
@@ -71,8 +75,12 @@ class GmailImapConnector : EmailConnector {
             add("Precedence")
             if (gmail) add(GmailFolder.FetchProfileItem.MSGID)
         }
+        onProgress(MailboxProgress(MailboxStage.HEADERS, total = messages.size))
+        var loaded = 0
         messages.toList().chunked(FETCH_BATCH_SIZE).forEach { chunk ->
             folder.fetch(chunk.toTypedArray(), profile)
+            loaded += chunk.size
+            onProgress(MailboxProgress(MailboxStage.HEADERS, loaded, messages.size))
         }
         return messages.map { message ->
             val uid = folder.getUID(message)
@@ -93,13 +101,26 @@ class GmailImapConnector : EmailConnector {
     }
 
     override fun discoverEnvelopes(account: EmailAccountConfig, password: String, sinceMillis: Long): List<EmailEnvelope> =
-        folder(account, password) { f -> envelopes(f, account, candidates(f, sinceMillis)).filter { it.timeMillis >= sinceMillis } }
+        folder(account, password) { f ->
+            onProgress(MailboxProgress(MailboxStage.SEARCHING))
+            envelopes(f, account, candidates(f, sinceMillis)).filter { it.timeMillis >= sinceMillis }
+        }
+
+    /** getUID() otherwise issues one network request per uncached search result. */
+    internal fun newerMessages(f: IMAPFolder, matches: Array<Message>, lastUid: Long): Array<Message> {
+        // Initial sync/reset needs every result; envelopes() will fetch their UIDs in bulk.
+        if (lastUid <= 0 || matches.isEmpty()) return matches
+        val profile = FetchProfile().apply { add(UIDFolder.FetchProfileItem.UID) }
+        matches.toList().chunked(FETCH_BATCH_SIZE).forEach { chunk -> f.fetch(chunk.toTypedArray(), profile) }
+        return matches.filter { f.getUID(it) > lastUid }.toTypedArray()
+    }
 
     override fun fetchAlerts(account: EmailAccountConfig, password: String, senderDomains: Set<String>, sinceMillis: Long, cursor: SyncCursor?): FetchResult {
         val domains = senderDomains.map { it.lowercase().trim().also { d ->
             require(d.matches(Regex("[a-z0-9]+(?:[.-][a-z0-9]+)*\\.[a-z]{2,}"))) { "Invalid sender domain" }
         } }.toSet()
         return folder(account, password) { f ->
+            onProgress(MailboxProgress(MailboxStage.SEARCHING))
             val reset = cursor != null && cursor.uidValidity != f.uidValidity
             val lastUid = if (reset) 0 else cursor?.lastUid ?: 0
             val gmail = domains.isNotEmpty() &&
@@ -115,11 +136,13 @@ class GmailImapConnector : EmailConnector {
             } else {
                 candidates(f, sinceMillis)
             }
-            val messages = rawMatches.filter { f.getUID(it) > lastUid }.toTypedArray()
+            val messages = newerMessages(f, rawMatches, lastUid)
             val headers = envelopes(f, account, messages)
-            val emails = messages.zip(headers).filter { (_, e) ->
+            val selected = messages.zip(headers).filter { (_, e) ->
                 e.timeMillis >= sinceMillis && (domains.isEmpty() || allowedSender(e.fromRaw, domains))
-            }.map { (message, envelope) ->
+            }
+            onProgress(MailboxProgress(MailboxStage.READING, total = selected.size))
+            val emails = selected.mapIndexed { index, (message, envelope) ->
                 (message as IMAPMessage).setPeek(true)
                 val plain = StringBuilder()
                 val html = StringBuilder()
@@ -146,6 +169,7 @@ class GmailImapConnector : EmailConnector {
                     }
                 }
                 read(message)
+                onProgress(MailboxProgress(MailboxStage.READING, index + 1, selected.size))
                 RawEmail(envelope, plain.toString().ifEmpty { null }, html.toString().ifEmpty { null }, pdf)
             }
             FetchResult(emails, SyncCursor(f.uidValidity, maxOf(lastUid, headers.maxOfOrNull { it.uid } ?: 0), System.currentTimeMillis()), reset)
