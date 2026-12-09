@@ -19,7 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.expenselogger.email.R
 
 internal object GoogleAccountHelp {
     const val TWO_STEP = "https://myaccount.google.com/signinoptions/two-step-verification"
@@ -31,6 +33,7 @@ internal object GoogleAccountHelp {
 @Composable
 fun AppPasswordHelpSheet(onDismiss: () -> Unit) {
     val browser = LocalUriHandler.current
+    val appName = stringResource(R.string.app_name)
     var browserError by remember { mutableStateOf(false) }
     fun open(url: String) {
         browserError = runCatching { browser.openUri(url) }.isFailure
@@ -46,11 +49,11 @@ fun AppPasswordHelpSheet(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SheetTitle("Create an App Password")
-            Text("Create a separate password for Expense Logger. Enter your usual Google password only on Google's sign-in page.", color = C.ink2)
+            Text("Create a separate password for $appName. Enter your usual Google password only on Google's sign-in page.", color = C.ink2)
             HelpStep("1. Choose your Google Account", "Sign in to the same personal Google Account as the Gmail address you will connect.")
             HelpStep("2. Turn on 2-Step Verification", "Complete Google's setup before creating an App Password.")
             GhostButton("Open 2-Step Verification", Modifier.fillMaxWidth()) { open(GoogleAccountHelp.TWO_STEP) }
-            HelpStep("3. Create the App Password", "Open App Passwords, name it Expense Logger, then create a password.")
+            HelpStep("3. Create the App Password", "Open App Passwords, name it $appName, then create a password.")
             PrimaryButton("Open App Passwords", Modifier.fillMaxWidth()) { open(GoogleAccountHelp.APP_PASSWORDS) }
             HelpStep("4. Return to Gmail setup", "Copy the 16-character password and paste it into App Password. Spaces are accepted. Start with INBOX as the Gmail label.")
             HelpStep("Can't find App Passwords?", "Google may hide this option for work or school accounts, Advanced Protection, or 2-Step Verification set up only with security keys. This app connects personal Gmail accounts.")

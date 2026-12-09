@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
+import dev.expenselogger.email.R
 import dev.expenselogger.email.core.contracts.EmailSenderTier
 import dev.expenselogger.email.ui.*
 
@@ -128,7 +130,7 @@ fun EmailLogPage(s: UiState, pad: PaddingValues, back: () -> Unit) {
 
 @Composable
 fun AboutPage(pad: PaddingValues, back: () -> Unit) {
-    SettingsPage("About & privacy", pad, back, intro = "Expense Logger · Email Edition") {
+    SettingsPage("About & privacy", pad, back, intro = stringResource(R.string.app_name)) {
         item { AppCard {
             Text("Your ledger stays on this phone", color = C.ink)
             Text("Connects directly to Gmail over an encrypted connection. No third-party server receives your emails or password.", color = C.ink2)

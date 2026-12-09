@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Themed-icon version: one colour, so the receipt is an outline and the tick a stroke. -->
+<!-- Themed-icon version: envelope outline and rupee badge in one colour. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:strokeLineJoin="round"
-        android:pathData="M36,28h36v52l-6,-5 -6,5 -6,-5 -6,5 -6,-5 -6,5z" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="6" android:strokeLineCap="round" android:strokeLineJoin="round"
-        android:pathData="M45,53l7,7 13,-14" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M55,72H33Q28,72 28,67V41Q28,36 33,36H75Q80,36 80,41V67M30,39L51,54Q54,56 57,54L78,39" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="2"
+        android:pathData="M80,67A13,13 0,1 1,54,67A13,13 0,1 1,80,67Z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="2.2" android:strokeLineCap="round" android:strokeLineJoin="round"
+        android:pathData="M61,60H73M61,64H73M63,60C72,60 72,67 62,67L70.5,75" />
 </vector>
