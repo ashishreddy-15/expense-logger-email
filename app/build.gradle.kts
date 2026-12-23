@@ -14,17 +14,15 @@ android {
         applicationId = "dev.expenselogger.email"
         minSdk = 31
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1-email"
+        versionCode = providers.gradleProperty("releaseVersionCode").orNull?.toInt() ?: 1
+        versionName = providers.gradleProperty("releaseVersionName").getOrElse("0.1-email")
     }
 
     buildTypes {
         release {
-            // Personal-use sideloaded build signed with local debug key so it installs over debug.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

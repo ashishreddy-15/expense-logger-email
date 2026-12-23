@@ -14,7 +14,7 @@ Personal-use, 100% on-device expense logger that reads **bank & card alert email
 ## Prerequisites
 
 - **JDK 17+** (e.g. `mise use -g java@temurin-21` or `sudo pacman -S jdk21-openjdk`) — sufficient for `:core` and `:probe`.
-- **Android SDK (API 37)** + `ANDROID_HOME` (or `local.properties` `sdk.dir=...`) — required for `:app`.
+- **Android SDK (API 37.1)** + `ANDROID_HOME` (or `local.properties` `sdk.dir=...`) — required for `:app`.
 
 ## Common Commands
 
@@ -22,7 +22,7 @@ Personal-use, 100% on-device expense logger that reads **bank & card alert email
 ./gradlew :core:test                  # Pure-JVM core unit tests
 ./gradlew :probe:test                 # CLI probe tests
 ./gradlew :app:testDebugUnitTest      # Android unit + Roborazzi screenshot tests
-./gradlew :app:assembleRelease        # Personal release APK
+./gradlew :app:assembleRelease        # Unsigned optimized APK
 python3 scripts/check-release-runtime.py  # Required reflective constructors in the optimized APK
 ```
 
@@ -34,7 +34,7 @@ constructors that Jakarta Mail loads through metadata. It requires SDK cmdline-t
 (`apkanalyzer`) and uses no device, network or credentials.
 
 ```sh
-adb install -r app/build/outputs/apk/release/app-release.apk
+adb install -r /path/to/downloaded/expense-logger-VERSION.apk
 adb shell am start -W -n dev.expenselogger.email/.MainActivity
 adb shell pidof dev.expenselogger.email
 ```
@@ -52,3 +52,13 @@ See [AGENTS.md](AGENTS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and [d
 ```sh
 ./scripts/setup-codex-worktree.sh codex/t01-imap-probe
 ```
+
+## Signed GitHub Releases
+
+Create one release key locally and keep an offline backup of the keystore and its passwords. For example, run `keytool -genkeypair -keystore ~/expense-logger-release.p12 -storetype PKCS12 -alias release -keyalg RSA -keysize 3072 -validity 10000`. Enter the password at the prompt. For this PKCS12 example use the same store and key password.
+
+In the repository's Actions settings, add secrets named `ANDROID_KEYSTORE_BASE64` (the base64-encoded keystore), `ANDROID_KEY_ALIAS` (e.g. `release`), `ANDROID_STORE_PASSWORD`, and `ANDROID_KEY_PASSWORD`. With GitHub CLI on Linux, `base64 -w0 ~/expense-logger-release.p12 | gh secret set ANDROID_KEYSTORE_BASE64` uploads the encoded file directly. Set the Actions **variable** `ANDROID_CERT_SHA256` to the SHA256 certificate fingerprint reported by `keytool -list -v -keystore ~/expense-logger-release.p12 -alias release`. Colons are accepted.
+
+Restrict creation, updates and deletion of `v*` tags to trusted release maintainers using a repository tag ruleset. From the commit to release, push an increasing version, for example `git tag v1.2.3` followed by `git push origin v1.2.3`. Use three numeric components without leading zeros. Minor and patch must each be below 1000. The Android version code is major × 1,000,000 + minor × 1,000 + patch + 1, capped at 2,100,000,000.
+
+Actions tests the tagged commit, signs and verifies the APK, uploads it to a draft, then publishes the release. Rerun a failed publishing job to resume the draft. The first release needs a fresh install if your existing copy uses the debug key. Uninstalling it erases local data. Subsequent releases use the same release key and install as updates.

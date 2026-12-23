@@ -80,3 +80,7 @@ codex "Read AGENTS.md, docs/ARCHITECTURE.md, and docs/TASKS.md. Implement task T
 cd ../expense-logger-email-codex
 codex "Read AGENTS.md and review git diff main..agy/t05-android-data. Focus on security/privacy (Keystore, BODY.PEEK, allowBackup, no logging), SQLite migrations, UIDVALIDITY recovery, and threading bugs. Report findings with file and line references."
 ```
+
+## T10 — Signed GitHub Releases
+
+Owner: codex. Paths: `.github/workflows/release.yml`, `app/build.gradle.kts`, `scripts/check-release-runtime.py`, release setup in `README.md`. Gate: `./gradlew :core:test :probe:test :app:testDebugUnitTest :app:assembleRelease` and verified APK on a configured version-tag run.

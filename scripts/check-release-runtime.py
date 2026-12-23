@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-APK = ROOT / "app/build/outputs/apk/release/app-release.apk"
+APK = ROOT / "app/build/outputs/apk/release/app-release-unsigned.apk"
 MAPPING = ROOT / "app/build/outputs/mapping/release/mapping.txt"
 
 

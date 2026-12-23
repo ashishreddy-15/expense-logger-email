@@ -1,0 +1,120 @@
+name: Signed Android release
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    outputs:
+      asset: ${{ steps.version.outputs.asset }}
+    steps:
+      - id: version
+        name: Validate release version
+        run: |
+          part='(0|[1-9][0-9]{0,3})'
+          [[ "$GITHUB_REF_NAME" =~ ^v${part}\.${part}\.${part}$ ]] || exit 1
+          major=${BASH_REMATCH[1]} minor=${BASH_REMATCH[2]} patch=${BASH_REMATCH[3]}
+          code=$((major * 1000000 + minor * 1000 + patch + 1))
+          (( minor <= 999 && patch <= 999 && code <= 2100000000 )) || exit 1
+          version=${GITHUB_REF_NAME#v}
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "asset=expense-logger-$version.apk" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android platform
+        run: sdkmanager 'platforms;android-37.1' 'build-tools;37.0.0'
+      - name: Test and assemble unsigned APK
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+        run: |
+          ./gradlew :core:test :probe:test :app:testDebugUnitTest :app:assembleRelease \
+            "-PreleaseVersionName=$VERSION" "-PreleaseVersionCode=$CODE"
+          python3 scripts/check-release-runtime.py
+      - name: Sign and verify APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ vars.ANDROID_CERT_SHA256 }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CODE: ${{ steps.version.outputs.code }}
+          ASSET: ${{ steps.version.outputs.asset }}
+        run: |
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/release-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          build_tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$build_tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out "$ASSET" \
+            app/build/outputs/apk/release/app-release-unsigned.apk
+          certs=$("$build_tools/apksigner" verify --verbose --print-certs "$ASSET")
+          actual=$(sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' <<< "$certs" | sort -u)
+          expected=${EXPECTED_CERT//:/}
+          [[ "$actual" =~ ^[[:xdigit:]]{64}$ && "${actual,,}" == "${expected,,}" ]]
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          [[ "$("$analyzer" manifest application-id "$ASSET")" == dev.expenselogger.email ]]
+          [[ "$("$analyzer" manifest version-name "$ASSET")" == "$VERSION" ]]
+          [[ "$("$analyzer" manifest version-code "$ASSET")" == "$CODE" ]]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-apk
+          path: ${{ steps.version.outputs.asset }}
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          ASSET: ${{ needs.build.outputs.asset }}
+        run: |
+          if ! gh release view "$TAG" --json isDraft,assets > release.json; then
+            gh release create "$TAG" --verify-tag --draft --generate-notes --title "$TAG"
+            gh release view "$TAG" --json isDraft,assets > release.json
+          fi
+          digest="sha256:$(sha256sum "$ASSET" | cut -d' ' -f1)"
+          asset_digest() {
+            jq -r --arg name "$ASSET" '.assets[] | select(.name == $name) | .digest' release.json
+          }
+          if [[ $(jq -r .isDraft release.json) == false ]]; then
+            [[ "$(asset_digest)" == "$digest" ]] || { echo "Published asset differs. Review the existing release."; exit 1; }
+            exit 0
+          fi
+          if [[ "$(asset_digest)" != "$digest" ]]; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          fi
+          gh release view "$TAG" --json assets > release.json
+          [[ "$(asset_digest)" == "$digest" ]]
+          gh release edit "$TAG" --draft=false
